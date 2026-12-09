@@ -26,13 +26,15 @@ export interface CalendarProps {
   onChange: (from: string | null, to: string | null) => void
   /** Dates (YYYY-MM-DD) that have entries: they get a dot. */
   marked: Set<string>
+  /** Shorter rows, for inside a dialog. */
+  compact?: boolean
 }
 
 /**
  * An iOS-style month calendar. In `date` mode a tap picks the day; in `range` mode the first
  * tap starts the range, the second ends it (in either order), and a third starts over.
  */
-export function Calendar({ mode, from, to, onChange, marked }: CalendarProps) {
+export function Calendar({ mode, from, to, onChange, marked, compact = false }: CalendarProps) {
   const today = isoDate()
   const anchor = from ?? today
   const [view, setView] = useState(() => ({ y: Number(anchor.slice(0, 4)), m: Number(anchor.slice(5, 7)) - 1 }))
@@ -90,7 +92,7 @@ export function Calendar({ mode, from, to, onChange, marked }: CalendarProps) {
         ))}
       </div>
 
-      <div role="grid" aria-label={`${MONTHS[view.m]} ${view.y}`} className="grid grid-cols-7 gap-y-1">
+      <div role="grid" aria-label={`${MONTHS[view.m]} ${view.y}`} className={`grid grid-cols-7 ${compact ? 'gap-y-0.5' : 'gap-y-1'}`}>
         {cells.map((day, i) => {
           if (day === null) return <span key={`b${i}`} />
           const date = ymd(view.y, view.m, day)
@@ -103,14 +105,14 @@ export function Calendar({ mode, from, to, onChange, marked }: CalendarProps) {
               ? `${date === lo || col === 0 ? 'rounded-l-full' : ''} ${date === hi || col === 6 ? 'rounded-r-full' : ''} ${date === lo ? 'ml-[10%]' : ''} ${date === hi ? 'mr-[10%]' : ''}`
               : null
           return (
-            <div key={date} role="gridcell" className="relative flex h-10 items-center justify-center">
+            <div key={date} role="gridcell" className={`relative flex items-center justify-center ${compact ? 'h-9' : 'h-10'}`}>
               {band !== null && <span className={`absolute inset-y-0.5 right-0 left-0 bg-ios-blue/22 ${band}`} />}
               <button
                 type="button"
                 aria-label={date}
                 aria-pressed={isEnd || !!inRange}
                 onClick={() => pick(date)}
-                className="relative grid size-10 cursor-pointer place-items-center rounded-full"
+                className={`relative grid cursor-pointer place-items-center rounded-full ${compact ? 'size-9' : 'size-10'}`}
               >
                 {isEnd &&
                   (mode === 'date' ? (

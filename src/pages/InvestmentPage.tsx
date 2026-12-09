@@ -20,6 +20,7 @@ import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { ProjectionChart } from '@/components/ProjectionChart'
 import { NumberField, PageHeader, Panel, PanelTitle, Row, SPRING, SyncBadge } from '@/components/ui'
+import { WhenFields } from '@/components/WhenFields'
 import { ASB_HISTORY, ledgerDividends, ledgerPrincipal, project, RATE_PRESETS, type LedgerEntry, type LedgerType } from '@/lib/asb'
 import { isoDate, money, monthName, MYR_FORMAT, MYR_FORMAT0, parseAmount, prettyDate } from '@/lib/format'
 import { useStore } from '@/lib/store'
@@ -324,15 +325,18 @@ function Ledger({ entries }: { entries: LedgerEntry[] }) {
               )
             }}
           >
-            <GlassTabs
-              aria-label="Type"
-              value={type}
-              onValueChange={(v: string) => setType(v as LedgerType)}
-              options={(Object.keys(TYPE_META) as LedgerType[]).map((t) => ({ value: t, label: TYPE_META[t].label }))}
-            />
-            <GlassInput name="amount" aria-label="Amount" required inputMode="decimal" pattern="[0-9.,]+" placeholder="Amount" start={<span className="opacity-60">RM</span>} className="w-full" clearLabel="Clear amount" />
-            <GlassInput name="date" aria-label="Date" type="date" required defaultValue={isoDate()} clearable={false} className="w-full" />
-            <GlassInput name="note" aria-label="Note" placeholder="Note (optional)" className="w-full" clearLabel="Clear note" />
+            {/* The fields scroll while the calendar makes them taller than the screen; the buttons stay. */}
+            <div className="dialog-fields -mx-2 -my-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 px-2 py-1">
+              <GlassTabs
+                aria-label="Type"
+                value={type}
+                onValueChange={(v: string) => setType(v as LedgerType)}
+                options={(Object.keys(TYPE_META) as LedgerType[]).map((t) => ({ value: t, label: TYPE_META[t].label }))}
+              />
+              <GlassInput name="amount" aria-label="Amount" required inputMode="decimal" pattern="[0-9.,]+" placeholder="Amount" start={<span className="opacity-60">RM</span>} className="w-full" clearLabel="Clear amount" />
+              <WhenFields defaultDate={isoDate()} withTime={false} />
+              <GlassInput name="note" aria-label="Note" placeholder="Note (optional)" className="w-full" clearLabel="Clear note" />
+            </div>
             <GlassDialogFooter>
               <GlassDialogClose>Cancel</GlassDialogClose>
               <GlassDialogClose type="submit" variant="solid">

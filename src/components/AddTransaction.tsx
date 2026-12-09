@@ -8,6 +8,7 @@ import { nowTime, slotColor, type Transaction } from '@/lib/budget'
 import { isoDate, money, parseAmount } from '@/lib/format'
 import { useStore } from '@/lib/store'
 import { SPRING } from './ui'
+import { WhenFields } from './WhenFields'
 
 type Controller = NonNullable<Extract<GlassDialogProps, { alert?: false }>['controller']>
 
@@ -51,48 +52,48 @@ export function AddTransactionDialog({ controller, entry }: { controller: Contro
             else void addTransaction(fields).then(() => toast.success(`${category.name}: ${money(amount)} added`))
           }}
         >
-          <div role="radiogroup" aria-label="Category" className="flex flex-wrap gap-2">
-            {data.categories.map((c) => {
-              const on = c.id === category?.id
-              return (
-                <motion.button
-                  key={c.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => setCategoryId(c.id)}
-                  whileTap={{ scale: 0.92 }}
-                  initial={false}
-                  animate={{ scale: on ? 1.04 : 1, backgroundColor: on ? slotColor(c.slot) : 'rgba(255,255,255,0.08)' }}
-                  transition={SPRING}
-                  className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[14px] font-medium ${on ? 'text-white' : 'text-white/75'}`}
-                >
-                  {!on && <span className="size-2 rounded-full" style={{ background: slotColor(c.slot) }} />}
-                  {c.name}
-                </motion.button>
-              )
-            })}
+          {/* The fields scroll while a picker makes them taller than the screen; the buttons stay. */}
+          <div className="dialog-fields -mx-2 -my-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 px-2 py-1">
+            <div role="radiogroup" aria-label="Category" className="flex flex-wrap gap-2">
+              {data.categories.map((c) => {
+                const on = c.id === category?.id
+                return (
+                  <motion.button
+                    key={c.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setCategoryId(c.id)}
+                    whileTap={{ scale: 0.92 }}
+                    initial={false}
+                    animate={{ scale: on ? 1.04 : 1, backgroundColor: on ? slotColor(c.slot) : 'rgba(255,255,255,0.08)' }}
+                    transition={SPRING}
+                    className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[14px] font-medium ${on ? 'text-white' : 'text-white/75'}`}
+                  >
+                    {!on && <span className="size-2 rounded-full" style={{ background: slotColor(c.slot) }} />}
+                    {c.name}
+                  </motion.button>
+                )
+              })}
+            </div>
+            <GlassInput name="amount" aria-label="Amount" required inputMode="decimal" pattern="[0-9.,]+" placeholder="Amount" defaultValue={entry ? String(entry.amount) : undefined} start={<span className="opacity-60">RM</span>} className="w-full" clearLabel="Clear amount" />
+            <WhenFields defaultDate={entry?.date ?? isoDate()} defaultTime={entry?.time ?? nowTime()} />
+            {category && (
+              <GlassInput
+                name="months"
+                aria-label="Months it covers"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                placeholder="Months it covers (1 if blank)"
+                defaultValue={entry?.months ? String(entry.months) : undefined}
+                start={<span className="opacity-60">Covers</span>}
+                end={<span className="opacity-60">months</span>}
+                className="w-full"
+                clearLabel="Clear months"
+              />
+            )}
+            <GlassInput name="note" aria-label="Note" placeholder="Note (optional)" defaultValue={entry?.note} className="w-full" clearLabel="Clear note" />
           </div>
-          <GlassInput name="amount" aria-label="Amount" required inputMode="decimal" pattern="[0-9.,]+" placeholder="Amount" defaultValue={entry ? String(entry.amount) : undefined} start={<span className="opacity-60">RM</span>} className="w-full" clearLabel="Clear amount" />
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
-            <GlassInput name="date" aria-label="Date" type="date" required defaultValue={entry?.date ?? isoDate()} clearable={false} className="w-full" />
-            <GlassInput name="time" aria-label="Time" type="time" required defaultValue={entry?.time ?? nowTime()} clearable={false} className="w-full" />
-          </div>
-          {category && (
-            <GlassInput
-              name="months"
-              aria-label="Months it covers"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              placeholder="Months it covers (1 if blank)"
-              defaultValue={entry?.months ? String(entry.months) : undefined}
-              start={<span className="opacity-60">Covers</span>}
-              end={<span className="opacity-60">months</span>}
-              className="w-full"
-              clearLabel="Clear months"
-            />
-          )}
-          <GlassInput name="note" aria-label="Note" placeholder="Note (optional)" defaultValue={entry?.note} className="w-full" clearLabel="Clear note" />
           <GlassDialogFooter>
             <GlassDialogClose>Cancel</GlassDialogClose>
             <GlassDialogClose type="submit" variant="solid">

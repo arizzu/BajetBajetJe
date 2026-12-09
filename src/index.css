@@ -34,3 +34,13 @@ html, body { overflow-x: clip; }
 
 /* Native date input: show the picker icon in white on dark. */
 input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); opacity: .6; }
+
+/* A dialog's fields: while a date or time picker is open they may get taller than the screen,
+   so then (only then: glass draws past its fields and would make it scroll for nothing) they
+   scroll and the buttons stay put. */
+.dialog-fields:has([data-picker-open]) {
+  max-height: calc(100dvh - 17rem);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
