@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { DEFAULT_ASB_SETTINGS, type AsbSettings, type LedgerEntry } from './asb'
-import { DEFAULT_CATEGORIES, type Category, type Transaction } from './budget'
+import { DEFAULT_CATEGORIES, missingAutoEntries, type Category, type Transaction } from './budget'
 import { callSheets, loadSheetsConfig, saveSheetsConfig, type SheetsConfig } from './sheets'
 
 /**
@@ -31,9 +31,11 @@ interface Store {
   addAsbEntry: (entry: Omit<LedgerEntry, 'id'>) => Promise<void>
   removeAsbEntry: (id: string) => Promise<void>
   updateAsbSettings: (patch: Partial<AsbSettings>) => void
-  addTransaction: (t: Omit<Transaction, 'id'>) => Promise<void>
+  addTransaction: (t: Omit<Transaction, 'id'> & { id?: string }) => Promise<void>
   removeTransaction: (id: string) => Promise<void>
   updateBudget: (patch: Partial<BudgetSettings>) => void
+  saveCategory: (c: Category) => void
+  removeCategory: (id: string) => Promise<void>
   connect: (cfg: SheetsConfig) => Promise<void>
   disconnect: () => void
   reload: () => Promise<void>
@@ -86,7 +88,17 @@ const transactionsFromSheet = (rows: Row[]): Transaction[] =>
   rows.filter((r) => r.id).map((r) => ({ id: str(r.id), date: str(r.date).slice(0, 10), time: str(r.time).slice(0, 5) || '00:00', categoryId: str(r.category), amount: Number(r.amount) || 0, note: str(r.note) || undefined }))
 
 const categoriesFromSheet = (rows: Row[]): Category[] =>
-  rows.filter((r) => r.id).map((r) => ({ id: str(r.id), name: str(r.name), kind: r.kind === 'saving' ? 'saving' : 'expense', fixed: Number(r.fixed) || 0, slot: Number(r.slot) || 0 }))
+  rows.filter((r) => r.id).map((r) => ({
+    id: str(r.id),
+    name: str(r.name),
+    kind: r.kind === 'saving' ? 'saving' : 'expense',
+    fixed: Number(r.fixed) || 0,
+    slot: Number(r.slot) || 0,
+    auto: bool(r.auto),
+    autoSince: str(r.autoSince).slice(0, 10) || undefined,
+  }))
+
+const categoryToRow = (c: Category) => ({ id: c.id, name: c.name, kind: c.kind, fixed: c.fixed, slot: c.slot, auto: !!c.auto, autoSince: c.autoSince ?? '' })
 
 const transactionToRow = (t: Transaction) => ({ id: t.id, date: t.date, time: t.time, category: t.categoryId, amount: t.amount, note: t.note ?? '' })
 
@@ -115,7 +127,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (categories.length === 0) {
       // A new sheet: write the default categories into it.
       categories = DEFAULT_CATEGORIES
-      for (const c of categories) await callSheets(cfg, 'append', { sheet: 'Categories', row: c })
+      for (const c of categories) await callSheets(cfg, 'append', { sheet: 'Categories', row: categoryToRow(c) })
     }
     setData({
       asbLedger: ledgerFromSheet(res.asbLedger),
@@ -186,8 +198,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const removeAsbEntry = useCallback((id: string) => removeFrom('asbLedger', 'ASB', id), [removeFrom])
 
   const addTransaction = useCallback(
-    (t: Omit<Transaction, 'id'>) => {
-      const full = { ...t, id: newId() }
+    (t: Omit<Transaction, 'id'> & { id?: string }) => {
+      const full = { ...t, id: t.id ?? newId() }
       return addTo('transactions', 'Transactions', full, transactionToRow(full))
     },
     [addTo],
@@ -227,6 +239,47 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [queueSettings],
   )
 
+  // Categories: shown at once; saved to the sheet once you stop typing (per category).
+  const catTimers = useRef(new Map<string, number>())
+  const saveCategory = useCallback(
+    (c: Category) => {
+      setData((d) => {
+        const exists = d.categories.some((x) => x.id === c.id)
+        return { ...d, categories: exists ? d.categories.map((x) => (x.id === c.id ? c : x)) : [...d.categories, c] }
+      })
+      if (!sheets) return
+      clearTimeout(catTimers.current.get(c.id))
+      catTimers.current.set(
+        c.id,
+        window.setTimeout(() => {
+          catTimers.current.delete(c.id)
+          write('update', { sheet: 'Categories', row: categoryToRow(c) }).catch(() => {})
+        }, 700),
+      )
+    },
+    [sheets, write],
+  )
+
+  const removeCategory = useCallback(
+    async (id: string) => {
+      clearTimeout(catTimers.current.get(id))
+      setData((d) => ({ ...d, categories: d.categories.filter((c) => c.id !== id) }))
+      await write('remove', { sheet: 'Categories', id }).catch(() => {})
+    },
+    [write],
+  )
+
+  // Monthly amounts set to record automatically: add any that are due (once; their ids are fixed).
+  const autoAdded = useRef(new Set<string>())
+  useEffect(() => {
+    if (status === 'loading') return
+    for (const t of missingAutoEntries(data.categories, data.transactions, data.budget.startDay)) {
+      if (autoAdded.current.has(t.id)) continue
+      autoAdded.current.add(t.id)
+      void addTransaction(t)
+    }
+  }, [data.categories, data.transactions, data.budget.startDay, status, addTransaction])
+
   const connect = useCallback(async (cfg: SheetsConfig) => {
     // Check it answers before keeping it.
     await callSheets(cfg, 'ping')
@@ -245,8 +298,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [sheets, pull, fail])
 
   const value = useMemo<Store>(
-    () => ({ data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateBudget, connect, disconnect, reload }),
-    [data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateBudget, connect, disconnect, reload],
+    () => ({ data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateBudget, saveCategory, removeCategory, connect, disconnect, reload }),
+    [data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateBudget, saveCategory, removeCategory, connect, disconnect, reload],
   )
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

@@ -13,6 +13,10 @@ export interface Category {
   fixed: number
   /** Colour slot 0–7. Stays with the category, so colours never repaint when others change. */
   slot: number
+  /** Record `fixed` automatically on the first day of each budget month. */
+  auto?: boolean
+  /** YYYY-MM-DD: the first budget month auto-recording covers (never backfills earlier). */
+  autoSince?: string
 }
 
 export interface Transaction {
@@ -124,4 +128,26 @@ export function nextSlot(categories: Category[]) {
 
 export function nowTime(d = new Date()) {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** Id of the automatic entry for one category in one budget month: the same everywhere, so it is never added twice. */
+export const autoId = (categoryId: string, periodStart: string) => `auto-${categoryId}-${periodStart}`
+
+/**
+ * Automatic monthly entries that should exist but don't: for each category set to record
+ * automatically, one per budget month from `autoSince` up to the current month.
+ */
+export function missingAutoEntries(categories: Category[], transactions: Transaction[], startDay: number, today = new Date()): Transaction[] {
+  const have = new Set(transactions.map((t) => t.id))
+  const out: Transaction[] = []
+  for (const c of categories) {
+    if (!c.auto || !(c.fixed > 0) || !c.autoSince) continue
+    for (let offset = 0; offset > -120; offset--) {
+      const p = periodFor(startDay, offset, today)
+      if (p.end < c.autoSince) break
+      const id = autoId(c.id, p.start)
+      if (!have.has(id)) out.push({ id, date: p.start, time: '00:00', categoryId: c.id, amount: c.fixed, note: `${c.name} (monthly)` })
+    }
+  }
+  return out
 }

@@ -10,7 +10,7 @@
  * Sheets are created on first use, with a header row:
  *   ASB           id | date | type | amount | note
  *   Transactions  id | date | time | category | amount | note
- *   Categories    id | name | kind | fixed | slot
+ *   Categories    id | name | kind | fixed | slot | auto | autoSince
  *   Settings      key | value
  *
  * After pasting a new version: Deploy → Manage deployments → edit → Version: New version.
@@ -21,7 +21,7 @@
 var SHEETS = {
   ASB: ['id', 'date', 'type', 'amount', 'note'],
   Transactions: ['id', 'date', 'time', 'category', 'amount', 'note'],
-  Categories: ['id', 'name', 'kind', 'fixed', 'slot'],
+  Categories: ['id', 'name', 'kind', 'fixed', 'slot', 'auto', 'autoSince'],
   Settings: ['key', 'value'],
 };
 
@@ -89,6 +89,16 @@ function sheet(name) {
     // Keep dates and times as plain text (YYYY-MM-DD, HH:mm) so they never shift time zone.
     if (name === 'ASB' || name === 'Transactions') sh.getRange('B:B').setNumberFormat('@');
     if (name === 'Transactions') sh.getRange('C:C').setNumberFormat('@');
+    if (name === 'Categories') sh.getRange('G:G').setNumberFormat('@');
+  } else {
+    // An older sheet: add any columns this version needs to the header.
+    var header = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0];
+    SHEETS[name].forEach(function (h) {
+      if (header.indexOf(h) === -1) {
+        sh.getRange(1, sh.getLastColumn() + 1).setValue(h).setFontWeight('bold');
+        header.push(h);
+      }
+    });
   }
   return sh;
 }
