@@ -6,7 +6,7 @@
 import type { LedgerEntry } from './asb'
 import { slotColor, type Category, type Transaction } from './budget'
 
-export type ItemKind = 'expense' | 'saving' | 'asb'
+export type ItemKind = 'expense' | 'saving' | 'income' | 'asb'
 
 export interface HistoryItem {
   id: string
@@ -32,13 +32,13 @@ export function buildItems(transactions: Transaction[], categories: Category[], 
     return {
       id: t.id,
       source: 'transaction',
-      kind: c?.kind === 'saving' ? 'saving' : 'expense',
+      kind: c?.kind ?? 'expense',
       date: t.date,
       time: t.time,
       title: t.note || c?.name || 'Unknown category',
-      subtitle: c?.name ?? 'Deleted category',
+      subtitle: (c?.name ?? 'Deleted category') + (t.months && t.months > 1 ? ` · covers ${t.months} months` : ''),
       amount: t.amount,
-      sign: '',
+      sign: c?.kind === 'income' ? '+' : '',
       color: c ? slotColor(c.slot) : '#8e8e93',
     }
   })
@@ -102,12 +102,14 @@ export function totalsOf(items: HistoryItem[]) {
   let spent = 0
   let saved = 0
   let asb = 0
+  let income = 0
   for (const it of items) {
     if (it.kind === 'expense') spent += it.amount
     else if (it.kind === 'saving') saved += it.amount
+    else if (it.kind === 'income') income += it.amount
     else asb += it.sign === '−' ? -it.amount : it.amount
   }
-  return { spent, saved, asb }
+  return { spent, saved, income, asb }
 }
 
 /** Group a page of items by date for the list, keeping order. */

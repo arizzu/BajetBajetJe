@@ -85,22 +85,23 @@ const ledgerFromSheet = (rows: Row[]): LedgerEntry[] =>
   rows.filter((r) => r.id).map((r) => ({ id: str(r.id), date: str(r.date).slice(0, 10), type: str(r.type) as LedgerEntry['type'], amount: Number(r.amount) || 0, note: str(r.note) || undefined }))
 
 const transactionsFromSheet = (rows: Row[]): Transaction[] =>
-  rows.filter((r) => r.id).map((r) => ({ id: str(r.id), date: str(r.date).slice(0, 10), time: str(r.time).slice(0, 5) || '00:00', categoryId: str(r.category), amount: Number(r.amount) || 0, note: str(r.note) || undefined }))
+  rows.filter((r) => r.id).map((r) => ({ id: str(r.id), date: str(r.date).slice(0, 10), time: str(r.time).slice(0, 5) || '00:00', categoryId: str(r.category), amount: Number(r.amount) || 0, note: str(r.note) || undefined, months: Number(r.months) > 1 ? Number(r.months) : undefined }))
 
 const categoriesFromSheet = (rows: Row[]): Category[] =>
   rows.filter((r) => r.id).map((r) => ({
     id: str(r.id),
     name: str(r.name),
-    kind: r.kind === 'saving' ? 'saving' : 'expense',
+    kind: r.kind === 'saving' || r.kind === 'income' ? r.kind : 'expense',
     fixed: Number(r.fixed) || 0,
     slot: Number(r.slot) || 0,
     auto: bool(r.auto),
     autoSince: str(r.autoSince).slice(0, 10) || undefined,
+    day: Number(r.day) || undefined,
   }))
 
-const categoryToRow = (c: Category) => ({ id: c.id, name: c.name, kind: c.kind, fixed: c.fixed, slot: c.slot, auto: !!c.auto, autoSince: c.autoSince ?? '' })
+const categoryToRow = (c: Category) => ({ id: c.id, name: c.name, kind: c.kind, fixed: c.fixed, slot: c.slot, auto: !!c.auto, autoSince: c.autoSince ?? '', day: c.day ?? '' })
 
-const transactionToRow = (t: Transaction) => ({ id: t.id, date: t.date, time: t.time, category: t.categoryId, amount: t.amount, note: t.note ?? '' })
+const transactionToRow = (t: Transaction) => ({ id: t.id, date: t.date, time: t.time, category: t.categoryId, amount: t.amount, note: t.note ?? '', months: t.months ?? '' })
 
 // ── Provider ───────────────────────────────────────────────────────────────
 

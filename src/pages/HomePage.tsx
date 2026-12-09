@@ -10,7 +10,7 @@ import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { PageHeader, Panel, PanelTitle, SPRING, SyncBadge } from '@/components/ui'
 import { ledgerBalance } from '@/lib/asb'
-import { periodFor, slotColor, summary, totalsByCategory } from '@/lib/budget'
+import { moneyLeft, periodFor, slotColor, summary, totalsByCategory } from '@/lib/budget'
 import { money, MYR_FORMAT, prettyDate } from '@/lib/format'
 import { useStore } from '@/lib/store'
 
@@ -27,9 +27,12 @@ export function HomePage() {
   const period = useMemo(() => periodFor(data.budget.startDay, offset), [data.budget.startDay, offset])
   const totals = useMemo(() => totalsByCategory(data.transactions, data.categories, period), [data.transactions, data.categories, period])
   const sum = summary(totals)
+  const left = moneyLeft(data.transactions, data.categories, data.budget.startDay, period, sum.spent, sum.saved)
+  // How far through the budget month today is (shown for the current month only).
+  const elapsed = offset === 0 ? (Date.now() - new Date(`${period.start}T00:00:00`).getTime()) / (new Date(`${period.end}T24:00:00`).getTime() - new Date(`${period.start}T00:00:00`).getTime()) : null
 
   const slices: Slice[] = totals
-    .filter((t) => kind === 'all' || t.category.kind === 'expense')
+    .filter((t) => t.category.kind === 'expense' || (kind === 'all' && t.category.kind === 'saving'))
     .map((t) => ({ id: t.category.id, name: t.category.name, color: slotColor(t.category.slot), value: t.total, limit: t.category.fixed || undefined }))
 
   // The six budget months up to the one shown.
@@ -85,6 +88,8 @@ export function HomePage() {
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start">
         <div className="grid min-w-0 grid-cols-1 gap-3">
+          {left.income > 0 && <LeftToSpend {...left} spent={sum.spent} saved={sum.saved} elapsed={elapsed} />}
+
           {/* Spent and saved this month */}
           <div className="grid grid-cols-2 gap-3">
             <Total label="Spent" value={sum.spent} planned={sum.plannedSpend} />
@@ -136,7 +141,7 @@ export function HomePage() {
             <PanelTitle>Last 6 months</PanelTitle>
             <p className="mb-1.5 text-xs text-ios-label2">Each month: spending stacked by category, savings beside it.</p>
             <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ios-label2">
-              {data.categories.map((c) => (
+              {data.categories.filter((c) => c.kind !== 'income').map((c) => (
                 <span key={c.id} className="inline-flex items-center gap-1.5">
                   <span className="size-2.5 rounded-sm" style={{ background: slotColor(c.slot) }} />
                   {c.name}
@@ -165,7 +170,10 @@ export function HomePage() {
                               {c?.name} · {prettyDate(t.date)}, {t.time}
                             </p>
                           </div>
-                          <span className={`text-[15px] font-semibold tnum ${c?.kind === 'saving' ? 'text-ios-green' : ''}`}>{money(t.amount)}</span>
+                          <span className={`text-[15px] font-semibold tnum ${c?.kind === 'saving' ? 'text-ios-green' : c?.kind === 'income' ? 'text-[#64d2ff]' : ''}`}>
+                            {c?.kind === 'income' && '+'}
+                            {money(t.amount)}
+                          </span>
                         </div>
                       </motion.li>
                     )
@@ -194,6 +202,61 @@ export function HomePage() {
 
       <AddTransactionDialog controller={addDialog} />
     </>
+  )
+}
+
+function LeftToSpend({ income, received, pending, left, spent, saved, elapsed }: { income: number; received: number; pending: number; left: number; spent: number; saved: number; elapsed: number | null }) {
+  const used = income > 0 ? (spent + saved) / income : 0
+  const spentW = income > 0 ? Math.min(100, (spent / income) * 100) : 0
+  const savedW = income > 0 ? Math.min(100 - spentW, (saved / income) * 100) : 0
+  const ahead = elapsed !== null && used > elapsed + 0.05
+  return (
+    <Panel>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[13px] font-medium text-ios-label2">Left to spend</p>
+          <p className={`mt-1 truncate text-[34px] leading-tight font-bold tracking-tight tnum ${left < 0 ? 'text-ios-red' : ''}`}>
+            <NumberFlow value={left} format={MYR_FORMAT} locales="en-MY" />
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-[13px] text-ios-label2">Income</p>
+          <p className="text-[17px] font-semibold tnum">
+            <NumberFlow value={income} format={MYR_FORMAT} locales="en-MY" />
+          </p>
+        </div>
+      </div>
+
+      {/* Spent and saved as shares of the month's income; the tick is how far through the month today is. */}
+      <div className="relative mt-3">
+        <div className="flex h-2 gap-[2px] overflow-hidden rounded-full bg-white/8">
+          <motion.div className="h-full rounded-full bg-white/75" initial={false} animate={{ width: `${spentW}%` }} transition={SPRING} />
+          <motion.div className="h-full rounded-full bg-ios-green" initial={false} animate={{ width: `${savedW}%` }} transition={SPRING} />
+        </div>
+        {elapsed !== null && (
+          <motion.span aria-hidden className="absolute -top-1 h-4 w-0.5 rounded-full bg-ios-blue" initial={false} animate={{ left: `${Math.min(100, elapsed * 100)}%` }} transition={SPRING} />
+        )}
+      </div>
+
+      <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-xs text-ios-label2 tnum">
+        <span>
+          <span className="mr-1 inline-block size-2 rounded-full bg-white/75" />
+          Spent {money(spent)}
+          <span className="mr-1 ml-3 inline-block size-2 rounded-full bg-ios-green" />
+          Saved {money(saved)}
+        </span>
+        {elapsed !== null && (
+          <span className={ahead ? 'text-ios-red' : ''}>
+            {Math.round(used * 100)}% used · {Math.round(elapsed * 100)}% of the month gone
+          </span>
+        )}
+      </div>
+      {pending > 0 && (
+        <p className="mt-2 text-xs text-ios-label2 tnum">
+          Includes {money(pending)} still to come{received > 0 ? ` (${money(received)} received)` : ''}.
+        </p>
+      )}
+    </Panel>
   )
 }
 

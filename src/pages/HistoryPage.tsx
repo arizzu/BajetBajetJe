@@ -21,6 +21,7 @@ const PAGE = 10
 const KINDS: { kind: ItemKind; label: string; color: string }[] = [
   { kind: 'expense', label: 'Expenses', color: '#e76624' },
   { kind: 'saving', label: 'Savings', color: '#0aac23' },
+  { kind: 'income', label: 'Income', color: '#64d2ff' },
   { kind: 'asb', label: 'ASB', color: '#338ced' },
 ]
 
@@ -46,7 +47,7 @@ function describe(f: HistoryFilter) {
 
 export function HistoryPage() {
   const { data, removeTransaction, removeAsbEntry } = useStore()
-  const [filter, setFilter] = useState<HistoryFilter>({ mode: 'all', from: null, to: null, wholeDay: true, timeFrom: '00:00', timeTo: '23:59', kinds: ['expense', 'saving', 'asb'] })
+  const [filter, setFilter] = useState<HistoryFilter>({ mode: 'all', from: null, to: null, wholeDay: true, timeFrom: '00:00', timeTo: '23:59', kinds: ['expense', 'saving', 'income', 'asb'] })
   const [shown, setShown] = useState(PAGE)
   const [addDialog] = useState(() => createDialogController())
   const [confirm] = useState(() => createConfirm())
@@ -168,9 +169,10 @@ export function HistoryPage() {
             <p className="text-[13px] text-ios-label2">
               <NumberFlow value={matches.length} /> {matches.length === 1 ? 'entry' : 'entries'}
             </p>
-            <div className="mt-3 grid grid-cols-3 gap-3">
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Stat label="Spent" value={totals.spent} />
               <Stat label="Saved" value={totals.saved} className="text-ios-green" />
+              <Stat label="Income" value={totals.income} className="text-[#64d2ff]" />
               <Stat label="ASB in" value={totals.asb} className="text-series-1" />
             </div>
           </Panel>
@@ -211,7 +213,7 @@ export function HistoryPage() {
                                   {it.time && ` · ${it.time}`}
                                 </p>
                               </div>
-                              <span className={`text-[15px] font-semibold tnum ${it.kind === 'saving' ? 'text-ios-green' : it.kind === 'asb' ? 'text-series-1' : ''}`}>
+                              <span className={`text-[15px] font-semibold tnum ${it.kind === 'saving' ? 'text-ios-green' : it.kind === 'income' ? 'text-[#64d2ff]' : it.kind === 'asb' ? 'text-series-1' : ''}`}>
                                 {it.sign}
                                 {money(it.amount)}
                               </span>

@@ -9,8 +9,8 @@
  *
  * Sheets are created on first use, with a header row:
  *   ASB           id | date | type | amount | note
- *   Transactions  id | date | time | category | amount | note
- *   Categories    id | name | kind | fixed | slot | auto | autoSince
+ *   Transactions  id | date | time | category | amount | note | months
+ *   Categories    id | name | kind | fixed | slot | auto | autoSince | day
  *   Settings      key | value
  *
  * After pasting a new version: Deploy → Manage deployments → edit → Version: New version.
@@ -20,8 +20,8 @@
 
 var SHEETS = {
   ASB: ['id', 'date', 'type', 'amount', 'note'],
-  Transactions: ['id', 'date', 'time', 'category', 'amount', 'note'],
-  Categories: ['id', 'name', 'kind', 'fixed', 'slot', 'auto', 'autoSince'],
+  Transactions: ['id', 'date', 'time', 'category', 'amount', 'note', 'months'],
+  Categories: ['id', 'name', 'kind', 'fixed', 'slot', 'auto', 'autoSince', 'day'],
   Settings: ['key', 'value'],
 };
 

@@ -6,7 +6,7 @@ import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { periodFor, SLOT_COLORS, type Category, type CategoryKind } from '@/lib/budget'
-import { parseAmount } from '@/lib/format'
+import { dayLabel, parseAmount } from '@/lib/format'
 import { useStore } from '@/lib/store'
 import { SPRING } from './ui'
 
@@ -29,17 +29,26 @@ export function CategoryDialog({
   const { data, saveCategory } = useStore()
   const [draft, setDraft] = useState<Category | null>(category)
   const [amountText, setAmountText] = useState('')
+  const [dayText, setDayText] = useState('')
   // Set by the Delete button; acted on once this dialog has closed.
   const wantsDelete = useRef(false)
   useEffect(() => {
     if (category) {
       setDraft(category)
       setAmountText(category.fixed ? String(category.fixed) : '')
+      setDayText(category.day ? String(category.day) : '')
     }
   }, [category])
 
   const taken = new Set(data.categories.filter((c) => c.id !== draft?.id).map((c) => c.slot))
   const set = (patch: Partial<Category>) => setDraft((d) => (d ? { ...d, ...patch } : d))
+  const income = draft?.kind === 'income'
+  const day = Math.min(31, Math.max(0, Math.round(Number(dayText) || 0))) || undefined
+  const autoText = !(parseAmount(amountText) > 0)
+    ? 'Set an amount first'
+    : income
+      ? `Adds it ${day ? dayLabel(day) : `on day ${data.budget.startDay}`} of each month, once that day comes`
+      : `Adds it on day ${data.budget.startDay} of every budget month`
 
   return (
     <GlassDialog
@@ -56,7 +65,9 @@ export function CategoryDialog({
     >
       <GlassDialogContent>
         <GlassDialogTitle>{isNew ? 'New Category' : 'Edit Category'}</GlassDialogTitle>
-        <GlassDialogDescription>The amount each month is optional. Home compares your spending with it.</GlassDialogDescription>
+        <GlassDialogDescription>
+          {income ? 'The amount you expect each month. Home counts it towards what you have left to spend.' : 'The amount each month is optional. Home compares your spending with it.'}
+        </GlassDialogDescription>
         {draft && (
           <form
             method="dialog"
@@ -68,7 +79,7 @@ export function CategoryDialog({
               const auto = !!draft.auto && fixed > 0
               // Recording starts with the current budget month, never earlier.
               const autoSince = auto ? (draft.auto && category?.auto && category.autoSince ? category.autoSince : periodFor(data.budget.startDay).start) : undefined
-              saveCategory({ ...draft, name, fixed, auto, autoSince })
+              saveCategory({ ...draft, name, fixed, auto, autoSince, day: income ? day : undefined })
             }}
           >
             <GlassInput aria-label="Name" required placeholder="Name, e.g. Phone bill" value={draft.name} onValueChange={(v: string) => set({ name: v })} className="w-full" clearLabel="Clear name" />
@@ -79,6 +90,7 @@ export function CategoryDialog({
               options={[
                 { value: 'expense', label: 'Expense' },
                 { value: 'saving', label: 'Saving' },
+                { value: 'income', label: 'Income' },
               ]}
             />
             <GlassInput
@@ -91,10 +103,22 @@ export function CategoryDialog({
               className="w-full"
               clearLabel="Clear amount"
             />
+            {income && (
+              <GlassInput
+                aria-label="Day it arrives"
+                inputMode="numeric"
+                placeholder="Day it arrives, 1–31 (31 = last day)"
+                start={<span className="opacity-60">Day</span>}
+                value={dayText}
+                onValueChange={(v: string) => setDayText(v.replace(/[^0-9]/g, '').slice(0, 2))}
+                className="w-full"
+                clearLabel="Clear day"
+              />
+            )}
             <div className="[&>div]:w-full [&>div]:justify-between">
               <Switch
                 label="Record automatically"
-                description={parseAmount(amountText) > 0 ? `Adds it on day ${data.budget.startDay} of every budget month` : 'Set an amount first'}
+                description={autoText}
                 checked={!!draft.auto && parseAmount(amountText) > 0}
                 disabled={!(parseAmount(amountText) > 0)}
                 onChange={(auto: boolean) => set({ auto })}

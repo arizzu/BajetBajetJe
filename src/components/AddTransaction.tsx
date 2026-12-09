@@ -11,7 +11,7 @@ import { SPRING } from './ui'
 
 type Controller = NonNullable<Extract<GlassDialogProps, { alert?: false }>['controller']>
 
-/** Add an expense or a saving: pick a category, type the amount, done. Date and time default to now. */
+/** Add an expense, a saving or income: pick a category, type the amount, done. Date and time default to now. */
 export function AddTransactionDialog({ controller }: { controller: Controller }) {
   const { data, addTransaction } = useStore()
   const [categoryId, setCategoryId] = useState(data.categories[0]?.id ?? '')
@@ -23,7 +23,7 @@ export function AddTransactionDialog({ controller }: { controller: Controller })
     <GlassDialog controller={controller} onOpenChange={(open: boolean) => open && setOpened((n) => n + 1)}>
       <GlassDialogContent>
         <GlassDialogTitle>Add Transaction</GlassDialogTitle>
-        <GlassDialogDescription>An expense, or money put into savings.</GlassDialogDescription>
+        <GlassDialogDescription>An expense, money put into savings, or income received.</GlassDialogDescription>
         <form
           key={opened}
           method="dialog"
@@ -32,7 +32,9 @@ export function AddTransactionDialog({ controller }: { controller: Controller })
             const f = new FormData(ev.currentTarget)
             const amount = parseAmount(String(f.get('amount')))
             if (amount <= 0 || !category) return
+            const months = category.kind === 'income' ? Math.min(24, Math.max(1, Math.round(Number(f.get('months')) || 1))) : 1
             void addTransaction({
+              months: months > 1 ? months : undefined,
               categoryId: category.id,
               amount,
               date: String(f.get('date')) || isoDate(),
@@ -68,6 +70,19 @@ export function AddTransactionDialog({ controller }: { controller: Controller })
             <GlassInput name="date" aria-label="Date" type="date" required defaultValue={isoDate()} clearable={false} className="w-full" />
             <GlassInput name="time" aria-label="Time" type="time" required defaultValue={nowTime()} clearable={false} className="w-full" />
           </div>
+          {category?.kind === 'income' && (
+            <GlassInput
+              name="months"
+              aria-label="Months it covers"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="Months it covers (1 if blank)"
+              start={<span className="opacity-60">Covers</span>}
+              end={<span className="opacity-60">months</span>}
+              className="w-full"
+              clearLabel="Clear months"
+            />
+          )}
           <GlassInput name="note" aria-label="Note" placeholder="Note (optional)" className="w-full" clearLabel="Clear note" />
           <GlassDialogFooter>
             <GlassDialogClose>Cancel</GlassDialogClose>

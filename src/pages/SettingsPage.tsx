@@ -13,6 +13,7 @@ import { PageHeader, Panel, PanelTitle, SPRING, SyncBadge } from '@/components/u
 import { nextSlot, periodFor, slotColor, type Category, type CategoryKind } from '@/lib/budget'
 import { money } from '@/lib/format'
 import { newId, useStore } from '@/lib/store'
+import { dayLabel } from '@/lib/format'
 import scriptSource from '../../apps-script/Code.gs?raw'
 
 export function SettingsPage() {
@@ -41,6 +42,7 @@ export function SettingsPage() {
           <StartDay />
           <CategoryList kind="expense" title="Expense categories" onEdit={(category) => setEditing({ category, isNew: false })} onAdd={() => startNew('expense')} />
           <CategoryList kind="saving" title="Savings categories" onEdit={(category) => setEditing({ category, isNew: false })} onAdd={() => startNew('saving')} />
+          <CategoryList kind="income" title="Income" onEdit={(category) => setEditing({ category, isNew: false })} onAdd={() => startNew('income')} />
         </div>
         <div className="grid min-w-0 grid-cols-1 gap-3">
           <SheetsConnection />
@@ -138,6 +140,7 @@ function CategoryList({ kind, title, onEdit, onAdd }: { kind: CategoryKind; titl
                     <span className="block truncate text-[15px]">{c.name}</span>
                     <span className="block text-xs text-ios-label2">
                       {c.fixed ? `${money(c.fixed)} a month` : 'No monthly amount'}
+                      {c.kind === 'income' && c.day ? ` · arrives ${dayLabel(c.day)}` : ''}
                       {c.auto && c.fixed > 0 && ' · recorded automatically'}
                     </span>
                   </span>
@@ -150,7 +153,7 @@ function CategoryList({ kind, title, onEdit, onAdd }: { kind: CategoryKind; titl
       )}
       {total > 0 && (
         <p className="mt-2 flex justify-between border-t border-white/8 pt-3 text-sm">
-          <span className="text-ios-label2">Planned each month</span>
+          <span className="text-ios-label2">{kind === 'income' ? 'Expected each month' : 'Planned each month'}</span>
           <span className="font-semibold tnum">{money(total)}</span>
         </p>
       )}

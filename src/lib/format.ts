@@ -35,3 +35,10 @@ export function parseAmount(text: string) {
   const n = Number(String(text).replace(/[^0-9.]/g, ''))
   return Number.isFinite(n) ? n : 0
 }
+
+/** "on the 27th", or "on the last day" for 31. */
+export function dayLabel(day: number) {
+  if (day >= 31) return 'on the last day'
+  const suffix = day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th'
+  return `on the ${day}${suffix}`
+}

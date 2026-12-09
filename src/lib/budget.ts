@@ -1,9 +1,9 @@
 /**
- * Budget model: categories (expenses and savings), transactions, and the budget month,
+ * Budget model: categories (expenses, savings and income), transactions, and the budget month,
  * which starts on your chosen day (e.g. payday the 25th → 25 Nov – 24 Dec).
  */
 
-export type CategoryKind = 'expense' | 'saving'
+export type CategoryKind = 'expense' | 'saving' | 'income'
 
 export interface Category {
   id: string
@@ -17,6 +17,8 @@ export interface Category {
   auto?: boolean
   /** YYYY-MM-DD: the first budget month auto-recording covers (never backfills earlier). */
   autoSince?: string
+  /** Income only: the day of the month it usually arrives (31 = the last day). Auto entries land on it. */
+  day?: number
 }
 
 export interface Transaction {
@@ -28,6 +30,8 @@ export interface Transaction {
   categoryId: string
   amount: number
   note?: string
+  /** Income only: a lump sum that covers this many budget months, counted evenly from the one it arrived in. */
+  months?: number
 }
 
 /** The validated categorical palette for the dark panel surface (#1c1c1e), in fixed order. */
@@ -90,6 +94,49 @@ export function periodFor(startDay: number, offset = 0, today = new Date()): Per
 
 export const inPeriod = (t: Transaction, p: Period) => t.date >= p.start && t.date <= p.end
 
+/** How many budget months after `from` the month `to` is (both are a Period's start). */
+function monthsBetween(from: string, to: string) {
+  return (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7))
+}
+
+/**
+ * Income counted in a budget month, per income category. A lump sum covering several months
+ * (`months`) adds an equal share to each, starting with the month it arrived in.
+ */
+export function incomeByCategory(transactions: Transaction[], categories: Category[], startDay: number, p: Period) {
+  const out = new Map<string, number>(categories.filter((c) => c.kind === 'income').map((c) => [c.id, 0]))
+  for (const t of transactions) {
+    if (!out.has(t.categoryId)) continue
+    const n = Math.max(1, Math.round(t.months || 1))
+    let share = 0
+    if (n === 1) share = inPeriod(t, p) ? t.amount : 0
+    else {
+      const k = monthsBetween(periodFor(startDay, 0, new Date(`${t.date}T12:00:00`)).start, p.start)
+      if (k >= 0 && k < n) share = t.amount / n
+    }
+    out.set(t.categoryId, out.get(t.categoryId)! + share)
+  }
+  return out
+}
+
+/**
+ * The month's money: income received, plus what is still expected (an income source with an
+ * amount each month that hasn't fully arrived yet), and what is left after spending and saving.
+ */
+export function moneyLeft(transactions: Transaction[], categories: Category[], startDay: number, p: Period, spent: number, saved: number) {
+  const byCat = incomeByCategory(transactions, categories, startDay, p)
+  let received = 0
+  let pending = 0
+  for (const c of categories) {
+    if (c.kind !== 'income') continue
+    const got = byCat.get(c.id) ?? 0
+    received += got
+    pending += Math.max(0, (c.fixed || 0) - got)
+  }
+  const income = received + pending
+  return { received, pending, income, left: income - spent - saved }
+}
+
 // ── Totals ──────────────────────────────────────────────────────────────────
 
 export interface CategoryTotal {
@@ -116,7 +163,8 @@ export function summary(totals: CategoryTotal[]) {
   const saved = totals.filter((t) => t.category.kind === 'saving').reduce((s, t) => s + t.total, 0)
   const plannedSpend = totals.filter((t) => t.category.kind === 'expense').reduce((s, t) => s + (t.category.fixed || 0), 0)
   const plannedSave = totals.filter((t) => t.category.kind === 'saving').reduce((s, t) => s + (t.category.fixed || 0), 0)
-  return { spent, saved, plannedSpend, plannedSave }
+  const plannedIncome = totals.filter((t) => t.category.kind === 'income').reduce((s, t) => s + (t.category.fixed || 0), 0)
+  return { spent, saved, plannedSpend, plannedSave, plannedIncome }
 }
 
 /** The next free colour slot for a new category. */
@@ -133,9 +181,23 @@ export function nowTime(d = new Date()) {
 /** Id of the automatic entry for one category in one budget month: the same everywhere, so it is never added twice. */
 export const autoId = (categoryId: string, periodStart: string) => `auto-${categoryId}-${periodStart}`
 
+/** The date an income with arrival `day` lands on inside budget month `p`, or the period start for others. */
+export function arrivalIn(p: Period, day?: number) {
+  if (!day) return p.start
+  // The budget month spans at most two calendar months: take the one where that day falls inside it.
+  for (const ym of [p.start.slice(0, 7), p.end.slice(0, 7)]) {
+    const y = Number(ym.slice(0, 4))
+    const m = Number(ym.slice(5, 7)) - 1
+    const d = `${ym}-${pad(Math.min(day, daysIn(y, m)))}`
+    if (d >= p.start && d <= p.end) return d
+  }
+  return p.end
+}
+
 /**
  * Automatic monthly entries that should exist but don't: for each category set to record
- * automatically, one per budget month from `autoSince` up to the current month.
+ * automatically, one per budget month from `autoSince` up to the current month. Income lands
+ * on its arrival day, and only once that day has come.
  */
 export function missingAutoEntries(categories: Category[], transactions: Transaction[], startDay: number, today = new Date()): Transaction[] {
   const have = new Set(transactions.map((t) => t.id))
@@ -146,7 +208,9 @@ export function missingAutoEntries(categories: Category[], transactions: Transac
       const p = periodFor(startDay, offset, today)
       if (p.end < c.autoSince) break
       const id = autoId(c.id, p.start)
-      if (!have.has(id)) out.push({ id, date: p.start, time: '00:00', categoryId: c.id, amount: c.fixed, note: `${c.name} (monthly)` })
+      const date = c.kind === 'income' ? arrivalIn(p, c.day) : p.start
+      if (date > iso(today)) continue
+      if (!have.has(id)) out.push({ id, date, time: '00:00', categoryId: c.id, amount: c.fixed, note: `${c.name} (monthly)` })
     }
   }
   return out
