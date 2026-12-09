@@ -1,0 +1,142 @@
+/**
+ * BajetBajetJe — Google Sheets backend (Google Apps Script web app).
+ *
+ * Setup (once):
+ *  1. Create a Google Sheet. Extensions → Apps Script. Replace Code.gs with this file.
+ *  2. Project Settings → Script properties → add TOKEN = a long random secret.
+ *  3. Deploy → New deployment → Web app. Execute as: Me. Who has access: Anyone.
+ *  4. Copy the web app URL (ends in /exec). In the app: Settings → Google Sheets → paste URL + TOKEN.
+ *
+ * Sheets are created on first use, with a header row:
+ *   ASB       id | date | type | amount | note
+ *   Settings  key | value
+ *
+ * The app sends POST requests with a JSON body: { action, token, ...payload }.
+ */
+
+var SHEETS = {
+  ASB: ['id', 'date', 'type', 'amount', 'note'],
+  Settings: ['key', 'value'],
+};
+
+function doPost(e) {
+  try {
+    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var token = PropertiesService.getScriptProperties().getProperty('TOKEN');
+    if (!token) return reply({ ok: false, error: 'Set the TOKEN script property first.' });
+    if (body.token !== token) return reply({ ok: false, error: 'Wrong token.' });
+
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      return reply({ ok: true, data: run(body) });
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) {
+    return reply({ ok: false, error: String(err && err.message ? err.message : err) });
+  }
+}
+
+function doGet() {
+  return reply({ ok: true, data: 'BajetBajetJe backend is running. Use POST.' });
+}
+
+function run(body) {
+  switch (body.action) {
+    case 'ping':
+      return 'pong';
+    case 'getAll':
+      return { asbLedger: readRows('ASB'), settings: readSettings() };
+    case 'list':
+      return readRows(need(body.sheet));
+    case 'append':
+      return appendRow(need(body.sheet), body.row);
+    case 'remove':
+      return removeRow(need(body.sheet), body.id);
+    case 'setSettings':
+      return writeSettings(body.values || {});
+    default:
+      throw new Error('Unknown action: ' + body.action);
+  }
+}
+
+function need(name) {
+  if (!SHEETS[name]) throw new Error('Unknown sheet: ' + name);
+  return name;
+}
+
+function sheet(name) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, SHEETS[name].length).setValues([SHEETS[name]]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    // Keep dates as plain text (YYYY-MM-DD) so they never shift time zone.
+    if (name === 'ASB') sh.getRange('B:B').setNumberFormat('@');
+  }
+  return sh;
+}
+
+function readRows(name) {
+  var sh = sheet(name);
+  var values = sh.getDataRange().getValues();
+  var header = values.shift() || [];
+  return values
+    .filter(function (r) { return r.join('') !== ''; })
+    .map(function (r) {
+      var o = {};
+      header.forEach(function (h, i) {
+        var v = r[i];
+        if (v instanceof Date) v = Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+        o[h] = v;
+      });
+      return o;
+    });
+}
+
+function appendRow(name, row) {
+  if (!row || !row.id) throw new Error('A row needs an id.');
+  var sh = sheet(name);
+  var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  sh.appendRow(header.map(function (h) { return row[h] === undefined ? '' : row[h]; }));
+  return row.id;
+}
+
+function removeRow(name, id) {
+  var sh = sheet(name);
+  var ids = sh.getRange(1, 1, sh.getLastRow(), 1).getValues();
+  for (var i = ids.length - 1; i >= 1; i--) {
+    if (String(ids[i][0]) === String(id)) {
+      sh.deleteRow(i + 1);
+      return true;
+    }
+  }
+  return false;
+}
+
+function readSettings() {
+  var out = {};
+  readRows('Settings').forEach(function (r) { out[r.key] = r.value; });
+  return out;
+}
+
+function writeSettings(values) {
+  var sh = sheet('Settings');
+  var data = sh.getDataRange().getValues();
+  var rowOf = {};
+  for (var i = 1; i < data.length; i++) rowOf[data[i][0]] = i + 1;
+  Object.keys(values).forEach(function (k) {
+    if (rowOf[k]) sh.getRange(rowOf[k], 2).setValue(values[k]);
+    else {
+      sh.appendRow([k, values[k]]);
+      rowOf[k] = sh.getLastRow();
+    }
+  });
+  return true;
+}
+
+function reply(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}

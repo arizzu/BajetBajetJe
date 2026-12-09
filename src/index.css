@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+/* The app is always dark. Liquid Glass reads `.dark` / `data-theme="dark"`. */
+@custom-variant dark (&:where(.dark, .dark *, [data-theme=dark], [data-theme=dark] *));
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable Text", "Segoe UI", Inter, Roboto, system-ui, sans-serif;
+  /* iOS dark system colours */
+  --color-ios-bg: #000000;
+  --color-ios-panel: #1c1c1e;
+  --color-ios-raised: #2c2c2e;
+  --color-ios-line: #38383a;
+  --color-ios-label2: #98989f;
+  --color-ios-blue: #0a84ff;
+  --color-ios-green: #30d158;
+  --color-ios-red: #ff453a;
+  /* Chart series, validated for the dark panel surface (#1c1c1e) */
+  --color-series-1: #338ced;
+  --color-series-2: #e76624;
+}
+
+html, body {
+  background: var(--color-ios-bg);
+  color: #fff;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body { min-height: 100dvh; overscroll-behavior-y: none; }
+html, body { overflow-x: clip; }
+
+/* Numbers line up in tables and figures. */
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* Native date input: show the picker icon in white on dark. */
+input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); opacity: .6; }

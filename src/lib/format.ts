@@ -1,0 +1,37 @@
+const rm = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR', currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const rm0 = new Intl.NumberFormat('en-MY', { style: 'currency', currency: 'MYR', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 })
+
+/** RM 1,234.56 */
+export const money = (n: number) => rm.format(n)
+/** RM 1,235 */
+export const money0 = (n: number) => rm0.format(n)
+/** RM 120k, RM 1.2M: for chart axes. */
+export function moneyShort(n: number) {
+  if (Math.abs(n) >= 1_000_000) return `RM${+(n / 1_000_000).toFixed(1)}M`
+  if (Math.abs(n) >= 1_000) return `RM${+(n / 1_000).toFixed(0)}k`
+  return `RM${Math.round(n)}`
+}
+
+/** NumberFlow format for ringgit with cents. */
+export const MYR_FORMAT = { style: 'currency', currency: 'MYR', currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2, maximumFractionDigits: 2 } as const
+export const MYR_FORMAT0 = { style: 'currency', currency: 'MYR', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 } as const
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+export const monthName = (m: number) => MONTHS[m]
+
+/** 2026-12-09 → 9 Dec 2026 */
+export function prettyDate(iso: string) {
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${d} ${MONTHS[m - 1]} ${y}`
+}
+
+/** Local date as YYYY-MM-DD (not UTC, so it never shifts a day in Malaysia). */
+export function isoDate(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** Parse a typed amount: accepts "1,200.50", "RM 300". */
+export function parseAmount(text: string) {
+  const n = Number(String(text).replace(/[^0-9.]/g, ''))
+  return Number.isFinite(n) ? n : 0
+}
