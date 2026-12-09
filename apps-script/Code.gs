@@ -18,6 +18,9 @@
  * The app sends POST requests with a JSON body: { action, token, ...payload }.
  */
 
+// Columns kept as plain text, so Sheets never turns them into date values (which shift time zone).
+var TEXT_COLS = ['date', 'time', 'autoSince'];
+
 var SHEETS = {
   ASB: ['id', 'date', 'type', 'amount', 'note'],
   Transactions: ['id', 'date', 'time', 'category', 'amount', 'note', 'months'],
@@ -105,26 +108,36 @@ function sheet(name) {
 
 function readRows(name) {
   var sh = sheet(name);
-  var values = sh.getDataRange().getValues();
+  var range = sh.getDataRange();
+  var values = range.getValues();
+  // Date and time columns are read as shown, so a cell Sheets did turn into a date still comes back as "2026-12-09" / "13:05".
+  var shown = range.getDisplayValues();
   var header = values.shift() || [];
+  shown.shift();
   return values
-    .filter(function (r) { return r.join('') !== ''; })
-    .map(function (r) {
+    .map(function (r, row) {
       var o = {};
       header.forEach(function (h, i) {
-        var v = r[i];
-        if (v instanceof Date) v = Utilities.formatDate(v, Session.getScriptTimeZone(), h === 'time' ? 'HH:mm' : 'yyyy-MM-dd');
-        o[h] = v;
+        o[h] = TEXT_COLS.indexOf(h) !== -1 ? shown[row][i] : r[i];
       });
       return o;
-    });
+    })
+    .filter(function (o) { return header.some(function (h) { return o[h] !== ''; }); });
+}
+
+/** Write one row at `index`, with its date and time cells set to text first. */
+function writeRow(sh, index, header, row) {
+  header.forEach(function (h, i) {
+    if (TEXT_COLS.indexOf(h) !== -1) sh.getRange(index, i + 1).setNumberFormat('@');
+  });
+  sh.getRange(index, 1, 1, header.length).setValues([header.map(function (h) { return row[h] === undefined ? '' : row[h]; })]);
 }
 
 function appendRow(name, row) {
   if (!row || !row.id) throw new Error('A row needs an id.');
   var sh = sheet(name);
   var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-  sh.appendRow(header.map(function (h) { return row[h] === undefined ? '' : row[h]; }));
+  writeRow(sh, sh.getLastRow() + 1, header, row);
   return row.id;
 }
 
@@ -135,7 +148,7 @@ function updateRow(name, row) {
   var ids = sh.getRange(1, 1, sh.getLastRow(), 1).getValues();
   for (var i = 1; i < ids.length; i++) {
     if (String(ids[i][0]) === String(row.id)) {
-      sh.getRange(i + 1, 1, 1, header.length).setValues([header.map(function (h) { return row[h] === undefined ? '' : row[h]; })]);
+      writeRow(sh, i + 1, header, row);
       return row.id;
     }
   }

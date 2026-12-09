@@ -86,11 +86,36 @@ function typed<T extends object>(defaults: T, values: Record<string, unknown>, p
 type Row = Record<string, unknown>
 const str = (v: unknown) => (v === undefined || v === null ? '' : String(v))
 
+/**
+ * A date cell: "2026-12-09". If Sheets turned it into a date value it arrives as a UTC
+ * timestamp ("2026-12-08T16:00:00.000Z"); read that back in Malaysia time (UTC+8).
+ */
+function sheetDate(v: unknown) {
+  const s = str(v)
+  if (!s.includes('T')) return s.slice(0, 10)
+  const t = Date.parse(s)
+  return Number.isNaN(t) ? s.slice(0, 10) : new Date(t + 8 * 3600_000).toISOString().slice(0, 10)
+}
+
+/**
+ * A time cell: "13:05". If Sheets turned it into a time value it arrives as a timestamp on
+ * 30 Dec 1899, counted from midnight in the sheet's 1899 local time (UTC+6:55:25).
+ */
+function sheetTime(v: unknown) {
+  const s = str(v)
+  if (!s.includes('T')) return s.slice(0, 5) || '00:00'
+  const t = Date.parse(s)
+  if (Number.isNaN(t)) return '00:00'
+  const day = 86_400_000
+  const mins = Math.round((((t + (6 * 3600 + 55 * 60 + 25) * 1000) % day) + day) % day / 60_000) % 1440
+  return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
+}
+
 const ledgerFromSheet = (rows: Row[]): LedgerEntry[] =>
-  rows.filter((r) => r.id).map((r) => ({ id: str(r.id), date: str(r.date).slice(0, 10), type: str(r.type) as LedgerEntry['type'], amount: Number(r.amount) || 0, note: str(r.note) || undefined }))
+  rows.filter((r) => r.id).map((r) => ({ id: str(r.id), date: sheetDate(r.date), type: str(r.type) as LedgerEntry['type'], amount: Number(r.amount) || 0, note: str(r.note) || undefined }))
 
 const transactionsFromSheet = (rows: Row[]): Transaction[] =>
-  rows.filter((r) => r.id).map((r) => ({ id: str(r.id), date: str(r.date).slice(0, 10), time: str(r.time).slice(0, 5) || '00:00', categoryId: str(r.category), amount: Number(r.amount) || 0, note: str(r.note) || undefined, months: Number(r.months) > 1 ? Number(r.months) : undefined }))
+  rows.filter((r) => r.id).map((r) => ({ id: str(r.id), date: sheetDate(r.date), time: sheetTime(r.time), categoryId: str(r.category), amount: Number(r.amount) || 0, note: str(r.note) || undefined, months: Number(r.months) > 1 ? Number(r.months) : undefined }))
 
 const categoriesFromSheet = (rows: Row[]): Category[] =>
   rows.filter((r) => r.id).map((r) => ({
@@ -100,7 +125,7 @@ const categoriesFromSheet = (rows: Row[]): Category[] =>
     fixed: Number(r.fixed) || 0,
     slot: Number(r.slot) || 0,
     auto: bool(r.auto),
-    autoSince: str(r.autoSince).slice(0, 10) || undefined,
+    autoSince: sheetDate(r.autoSince) || undefined,
     day: Number(r.day) || undefined,
   }))
 
