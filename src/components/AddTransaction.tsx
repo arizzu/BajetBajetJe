@@ -32,7 +32,7 @@ export function AddTransactionDialog({ controller }: { controller: Controller })
             const f = new FormData(ev.currentTarget)
             const amount = parseAmount(String(f.get('amount')))
             if (amount <= 0 || !category) return
-            const months = category.kind === 'income' ? Math.min(24, Math.max(1, Math.round(Number(f.get('months')) || 1))) : 1
+            const months = Math.min(24, Math.max(1, Math.round(Number(f.get('months')) || 1)))
             void addTransaction({
               months: months > 1 ? months : undefined,
               categoryId: category.id,
@@ -70,7 +70,7 @@ export function AddTransactionDialog({ controller }: { controller: Controller })
             <GlassInput name="date" aria-label="Date" type="date" required defaultValue={isoDate()} clearable={false} className="w-full" />
             <GlassInput name="time" aria-label="Time" type="time" required defaultValue={nowTime()} clearable={false} className="w-full" />
           </div>
-          {category?.kind === 'income' && (
+          {category && (
             <GlassInput
               name="months"
               aria-label="Months it covers"

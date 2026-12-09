@@ -30,7 +30,7 @@ export interface Transaction {
   categoryId: string
   amount: number
   note?: string
-  /** Income only: a lump sum that covers this many budget months, counted evenly from the one it arrived in. */
+  /** A lump sum that covers this many budget months (a semester's hostel fee, a 6-month allowance), counted evenly from the month of its date. */
   months?: number
 }
 
@@ -99,6 +99,15 @@ function monthsBetween(from: string, to: string) {
   return (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7))
 }
 
+/** How much of a transaction counts in budget month `p`: all of it, or an equal share when it covers several months. */
+export function shareIn(t: Transaction, startDay: number, p: Period) {
+  const n = Math.max(1, Math.round(t.months || 1))
+  if (n === 1) return inPeriod(t, p) ? t.amount : 0
+  if (t.date > p.end) return 0
+  const k = monthsBetween(periodFor(startDay, 0, new Date(`${t.date}T12:00:00`)).start, p.start)
+  return k >= 0 && k < n ? t.amount / n : 0
+}
+
 /**
  * Income counted in a budget month, per income category. A lump sum covering several months
  * (`months`) adds an equal share to each, starting with the month it arrived in.
@@ -107,14 +116,7 @@ export function incomeByCategory(transactions: Transaction[], categories: Catego
   const out = new Map<string, number>(categories.filter((c) => c.kind === 'income').map((c) => [c.id, 0]))
   for (const t of transactions) {
     if (!out.has(t.categoryId)) continue
-    const n = Math.max(1, Math.round(t.months || 1))
-    let share = 0
-    if (n === 1) share = inPeriod(t, p) ? t.amount : 0
-    else {
-      const k = monthsBetween(periodFor(startDay, 0, new Date(`${t.date}T12:00:00`)).start, p.start)
-      if (k >= 0 && k < n) share = t.amount / n
-    }
-    out.set(t.categoryId, out.get(t.categoryId)! + share)
+    out.set(t.categoryId, out.get(t.categoryId)! + shareIn(t, startDay, p))
   }
   return out
 }
@@ -146,12 +148,13 @@ export interface CategoryTotal {
 }
 
 /** Totals per category over a period, in the categories' own order (never re-sorted by size, so colours keep their place). */
-export function totalsByCategory(transactions: Transaction[], categories: Category[], p: Period): CategoryTotal[] {
+export function totalsByCategory(transactions: Transaction[], categories: Category[], startDay: number, p: Period): CategoryTotal[] {
   const sums = new Map<string, { total: number; count: number }>()
   for (const t of transactions) {
-    if (!inPeriod(t, p)) continue
+    const share = shareIn(t, startDay, p)
+    if (!share) continue
     const s = sums.get(t.categoryId) ?? { total: 0, count: 0 }
-    s.total += t.amount
+    s.total += share
     s.count += 1
     sums.set(t.categoryId, s)
   }

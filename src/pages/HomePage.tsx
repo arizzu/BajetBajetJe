@@ -25,7 +25,7 @@ export function HomePage() {
   const [addDialog] = useState(() => createDialogController())
 
   const period = useMemo(() => periodFor(data.budget.startDay, offset), [data.budget.startDay, offset])
-  const totals = useMemo(() => totalsByCategory(data.transactions, data.categories, period), [data.transactions, data.categories, period])
+  const totals = useMemo(() => totalsByCategory(data.transactions, data.categories, data.budget.startDay, period), [data.transactions, data.categories, data.budget.startDay, period])
   const sum = summary(totals)
   const left = moneyLeft(data.transactions, data.categories, data.budget.startDay, period, sum.spent, sum.saved)
   // How far through the budget month today is (shown for the current month only).
@@ -40,7 +40,7 @@ export function HomePage() {
     const saving = data.categories.find((c) => c.kind === 'saving')
     return Array.from({ length: 6 }, (_, i) => {
       const p = periodFor(data.budget.startDay, offset - 5 + i)
-      const t = totalsByCategory(data.transactions, data.categories, p)
+      const t = totalsByCategory(data.transactions, data.categories, data.budget.startDay, p)
       return {
         label: p.short,
         expenses: t.filter((x) => x.category.kind === 'expense').map((x) => ({ id: x.category.id, color: slotColor(x.category.slot), value: x.total })),
