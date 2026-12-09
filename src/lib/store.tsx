@@ -103,7 +103,11 @@ function sheetDate(v: unknown) {
  */
 function sheetTime(v: unknown) {
   const s = str(v)
-  if (!s.includes('T')) return s.slice(0, 5) || '00:00'
+  if (!s.includes('T')) {
+    // "8:00" (as Sheets shows it) → "08:00", so times sort and filter correctly.
+    const m = /^(\d{1,2}):(\d{2})/.exec(s)
+    return m ? `${m[1].padStart(2, '0')}:${m[2]}` : '00:00'
+  }
   const t = Date.parse(s)
   if (Number.isNaN(t)) return '00:00'
   const day = 86_400_000
