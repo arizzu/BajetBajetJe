@@ -66,7 +66,7 @@ export function CategoryDialog({
       <GlassDialogContent>
         <GlassDialogTitle>{isNew ? 'New Category' : 'Edit Category'}</GlassDialogTitle>
         <GlassDialogDescription>
-          {income ? 'The amount you expect each month. Home counts it towards what you have left to spend.' : 'The amount each month is optional. Home compares your spending with it.'}
+          {income ? 'The amount you expect each month. Home counts it towards what you have left to spend until that month has an entry for it. A different month? Edit or add its entry in History.' : 'The amount each month is optional. Home compares your spending with it.'}
         </GlassDialogDescription>
         {draft && (
           <form

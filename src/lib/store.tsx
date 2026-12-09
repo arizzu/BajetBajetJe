@@ -38,6 +38,7 @@ interface Store {
   updateAsbSettings: (patch: Partial<AsbSettings>) => void
   addTransaction: (t: Omit<Transaction, 'id'> & { id?: string }) => Promise<void>
   removeTransaction: (id: string) => Promise<void>
+  updateTransaction: (t: Transaction) => Promise<void>
   updateBudget: (patch: Partial<BudgetSettings>) => void
   saveCategory: (c: Category) => void
   removeCategory: (id: string) => Promise<void>
@@ -241,6 +242,26 @@ export function DataProvider({ children }: { children: ReactNode }) {
   )
   const removeTransaction = useCallback((id: string) => removeFrom('transactions', 'Transactions', id), [removeFrom])
 
+  /** Change an entry in place (same id, so an automatic monthly entry is never added again): shown at once, rolled back if Sheets refuses. */
+  const updateTransaction = useCallback(
+    async (t: Transaction) => {
+      let before: Transaction | undefined
+      setData((d) => {
+        before = d.transactions.find((x) => x.id === t.id)
+        return { ...d, transactions: d.transactions.map((x) => (x.id === t.id ? t : x)) }
+      })
+      try {
+        await write('update', { sheet: 'Transactions', row: transactionToRow(t) })
+      } catch {
+        if (before) {
+          const old = before
+          setData((d) => ({ ...d, transactions: d.transactions.map((x) => (x.id === old.id ? old : x)) }))
+        }
+      }
+    },
+    [write],
+  )
+
   // Settings change as you type: save them to the sheet once you pause.
   const pending = useRef<Record<string, unknown>>({})
   const timer = useRef<number | undefined>(undefined)
@@ -336,8 +357,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   setDisplayPrefs(data.budget)
 
   const value = useMemo<Store>(
-    () => ({ data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateBudget, saveCategory, removeCategory, connect, disconnect, reload }),
-    [data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateBudget, saveCategory, removeCategory, connect, disconnect, reload],
+    () => ({ data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateTransaction, updateBudget, saveCategory, removeCategory, connect, disconnect, reload }),
+    [data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateTransaction, updateBudget, saveCategory, removeCategory, connect, disconnect, reload],
   )
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

@@ -122,18 +122,20 @@ export function incomeByCategory(transactions: Transaction[], categories: Catego
 }
 
 /**
- * The month's money: income received, plus what is still expected (an income source with an
- * amount each month that hasn't fully arrived yet), and what is left after spending and saving.
+ * The month's money: income received, plus what is still expected, and what is left after
+ * spending and saving. An income source with an amount each month counts that amount as still
+ * to come only until the month has an entry for it: once one is recorded (more or less than
+ * usual), that is the month's income from it.
  */
 export function moneyLeft(transactions: Transaction[], categories: Category[], startDay: number, p: Period, spent: number, saved: number) {
   const byCat = incomeByCategory(transactions, categories, startDay, p)
+  const recorded = new Set(transactions.filter((t) => byCat.has(t.categoryId) && shareIn(t, startDay, p) > 0).map((t) => t.categoryId))
   let received = 0
   let pending = 0
   for (const c of categories) {
     if (c.kind !== 'income') continue
-    const got = byCat.get(c.id) ?? 0
-    received += got
-    pending += Math.max(0, (c.fixed || 0) - got)
+    received += byCat.get(c.id) ?? 0
+    if (!recorded.has(c.id)) pending += c.fixed || 0
   }
   const income = received + pending
   return { received, pending, income, left: income - spent - saved }

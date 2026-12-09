@@ -1,6 +1,6 @@
 import NumberFlow from '@number-flow/react'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Add01Icon, Delete02Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon, Delete02Icon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -15,6 +15,7 @@ import { PageHeader, Panel, SPRING } from '@/components/ui'
 import { isoDate, money, MYR_FORMAT, prettyDate, prettyTime } from '@/lib/format'
 import { applyFilter, buildItems, groupByDay, totalsOf, type DateMode, type HistoryFilter, type HistoryItem, type ItemKind } from '@/lib/history'
 import { useStore } from '@/lib/store'
+import type { Transaction } from '@/lib/budget'
 
 const PAGE = 10
 
@@ -50,6 +51,8 @@ export function HistoryPage() {
   const [filter, setFilter] = useState<HistoryFilter>({ mode: 'all', from: null, to: null, wholeDay: true, timeFrom: '00:00', timeTo: '23:59', kinds: ['expense', 'saving', 'income', 'asb'] })
   const [shown, setShown] = useState(PAGE)
   const [addDialog] = useState(() => createDialogController())
+  const [editDialog] = useState(() => createDialogController())
+  const [editing, setEditing] = useState<Transaction | null>(null)
   const [confirm] = useState(() => createConfirm())
 
   const set = (patch: Partial<HistoryFilter>) => setFilter((f) => ({ ...f, ...patch }))
@@ -73,6 +76,13 @@ export function HistoryPage() {
     if (!(await confirm())) return
     await (it.source === 'asb' ? removeAsbEntry(it.id) : removeTransaction(it.id))
     toast('Deleted')
+  }
+
+  const edit = (it: HistoryItem) => {
+    const t = data.transactions.find((x) => x.id === it.id)
+    if (!t) return
+    setEditing(t)
+    void editDialog.open()
   }
 
   return (
@@ -217,6 +227,16 @@ export function HistoryPage() {
                                 {it.sign}
                                 {money(it.amount)}
                               </span>
+                              {it.source === 'transaction' && (
+                                <button
+                                  type="button"
+                                  aria-label={`Edit ${it.title}, ${money(it.amount)}`}
+                                  onClick={() => edit(it)}
+                                  className="grid size-8 cursor-pointer place-items-center rounded-full text-ios-label2 transition-colors hover:bg-white/8 hover:text-white"
+                                >
+                                  <HugeiconsIcon icon={PencilEdit02Icon} className="size-4" />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 aria-label={`Delete ${it.title}, ${money(it.amount)}`}
@@ -252,6 +272,7 @@ export function HistoryPage() {
       </div>
 
       <AddTransactionDialog controller={addDialog} />
+      <AddTransactionDialog controller={editDialog} entry={editing} />
       <GlassDialog alert controller={confirm.controller}>
         <GlassDialogContent>
           <GlassDialogTitle>Delete this entry?</GlassDialogTitle>
