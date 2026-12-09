@@ -13,6 +13,7 @@ import { PageHeader, Panel, PanelTitle, SPRING, SyncBadge } from '@/components/u
 import { nextSlot, periodFor, slotColor, type Category, type CategoryKind } from '@/lib/budget'
 import { money } from '@/lib/format'
 import { newId, useStore } from '@/lib/store'
+import scriptSource from '../../apps-script/Code.gs?raw'
 
 export function SettingsPage() {
   const { data, removeCategory } = useStore()
@@ -157,14 +158,97 @@ function CategoryList({ kind, title, onEdit, onAdd }: { kind: CategoryKind; titl
   )
 }
 
+const DRAFT_TOKEN = 'bbj.sheets.draftToken'
+
+async function copy(text: string, what: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    toast.success(`${what} copied`)
+  } catch {
+    toast.error(`Could not copy the ${what.toLowerCase()}`)
+  }
+}
+
+/** A long random secret, made in this browser. */
+function makeToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24))
+  return Array.from(bytes, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 40)
+}
+
+/** The one-time setup on Google's side, as a checklist with the pieces ready to paste. */
+function SetupSteps({ token, onToken }: { token: string; onToken: (t: string) => void }) {
+  const steps: { title: string; body: string; action?: React.ReactNode }[] = [
+    {
+      title: 'Make a sheet',
+      body: 'Create a blank Google Sheet, then open Extensions → Apps Script.',
+      action: (
+        <GlassButton size="sm" material="tinted" className="bg-ios-raised text-white" onClick={() => window.open('https://sheets.new', '_blank', 'noopener')}>
+          Open
+        </GlassButton>
+      ),
+    },
+    {
+      title: 'Paste the script',
+      body: 'Replace everything in Code.gs with the script, then save.',
+      action: (
+        <GlassButton size="sm" material="tinted" className="bg-ios-raised text-white" onClick={() => copy(scriptSource, 'Script')}>
+          Copy script
+        </GlassButton>
+      ),
+    },
+    {
+      title: 'Add your token',
+      body: 'Project Settings → Script properties → add property TOKEN with this value. It also goes in the Token field below.',
+      action: (
+        <GlassButton
+          size="sm"
+          material="tinted"
+          className="bg-ios-raised text-white"
+          onClick={() => {
+            const t = token || makeToken()
+            onToken(t)
+            return copy(t, 'Token')
+          }}
+        >
+          {token ? 'Copy token' : 'Generate'}
+        </GlassButton>
+      ),
+    },
+    {
+      title: 'Deploy',
+      body: 'Deploy → New deployment → Web app. Execute as: Me. Who has access: Anyone. Allow access, then copy the URL ending in /exec into the field below.',
+    },
+  ]
+  return (
+    <ol className="mb-4 grid gap-2">
+      {steps.map((s, i) => (
+        <li key={s.title} className="flex items-start gap-3 rounded-2xl bg-ios-raised/60 p-3">
+          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ios-blue/20 text-xs font-semibold text-ios-blue tnum">{i + 1}</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-medium">{s.title}</p>
+            <p className="text-xs text-ios-label2">{s.body}</p>
+          </div>
+          {s.action && <div className="shrink-0 self-center">{s.action}</div>}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 function SheetsConnection() {
   const { sheets, connect, disconnect, reload, status } = useStore()
   const [url, setUrl] = useState(sheets?.url ?? '')
-  const [token, setToken] = useState(sheets?.token ?? '')
+  // A generated token is kept as a draft, so a reload during setup doesn't lose it.
+  const [token, setTokenState] = useState(sheets?.token ?? localStorage.getItem(DRAFT_TOKEN) ?? '')
+  const setToken = (t: string) => {
+    setTokenState(t)
+    localStorage.setItem(DRAFT_TOKEN, t)
+  }
 
   const save = async () => {
     try {
       await connect({ url: url.trim(), token: token.trim() })
+      localStorage.removeItem(DRAFT_TOKEN)
       toast.success('Connected to Google Sheets')
     } catch (err) {
       toast.error('Could not connect', { description: err instanceof Error ? err.message : String(err) })
@@ -179,10 +263,9 @@ function SheetsConnection() {
         </span>
       </PanelTitle>
       <p className="mb-4 text-sm text-ios-label2">
-        {sheets
-          ? 'Your data is read from and saved to your Google Sheet.'
-          : 'Until you connect a sheet, data is kept on this device only. Set up the Apps Script from the README, then paste its web app URL and your token here.'}
+        {sheets ? 'Your data is read from and saved to your Google Sheet.' : 'Until you connect a sheet, data is kept on this device only.'}
       </p>
+      {!sheets && <SetupSteps token={token} onToken={setToken} />}
       <div className="grid gap-3">
         <label className="flex flex-col gap-1.5">
           <span className="px-1 text-[13px] font-medium text-ios-label2">Web app URL</span>
