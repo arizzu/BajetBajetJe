@@ -5,13 +5,13 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 
 import { CategoryDialog } from '@/components/CategoryDialog'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupText } from '@/components/liquid-glass'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupText, GlassTabs } from '@/components/liquid-glass'
 import { createConfirm, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { PageHeader, Panel, PanelTitle, SPRING, SyncBadge } from '@/components/ui'
 import { nextSlot, periodFor, slotColor, type Category, type CategoryKind } from '@/lib/budget'
-import { money } from '@/lib/format'
+import { isoDate, money, prettyDate, prettyTime, type DateOrder } from '@/lib/format'
 import { newId, useStore } from '@/lib/store'
 import { dayLabel } from '@/lib/format'
 import scriptSource from '../../apps-script/Code.gs?raw'
@@ -45,6 +45,7 @@ export function SettingsPage() {
           <CategoryList kind="income" title="Income" onEdit={(category) => setEditing({ category, isNew: false })} onAdd={() => startNew('income')} />
         </div>
         <div className="grid min-w-0 grid-cols-1 gap-3">
+          <DisplayPrefs />
           <SheetsConnection />
         </div>
       </div>
@@ -72,6 +73,47 @@ export function SettingsPage() {
 }
 
 /** The day each budget month starts, e.g. payday. */
+/** How dates and times are written across the app. */
+function DisplayPrefs() {
+  const { data, updateBudget } = useStore()
+  const today = isoDate()
+  const sample = '13:05'
+  return (
+    <Panel>
+      <PanelTitle>Display</PanelTitle>
+      <div className="grid gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[15px]">Time</p>
+            <p className="text-xs text-ios-label2 tnum">e.g. {prettyTime(sample, data.budget.clock24)}</p>
+          </div>
+          <GlassTabs
+            aria-label="Time format"
+            value={data.budget.clock24 ? '24' : '12'}
+            onValueChange={(v: string) => updateBudget({ clock24: v === '24' })}
+            options={[
+              { value: '24', label: '24-hour' },
+              { value: '12', label: '12-hour' },
+            ]}
+          />
+        </div>
+        <div>
+          <p className="text-[15px]">Date order</p>
+          <p className="mb-2 text-xs text-ios-label2">Day first, month first or year first.</p>
+          <GlassTabs
+            aria-label="Date order"
+            className="w-full"
+            value={data.budget.dateOrder}
+            onValueChange={(v: string) => updateBudget({ dateOrder: v as DateOrder })}
+            options={(['dmy', 'mdy', 'ymd'] as const).map((o) => ({ value: o, label: prettyDate(today, o) }))}
+          />
+        </div>
+      </div>
+      <p className="mt-3 text-xs text-ios-label2">Date and time pickers follow your device's own settings.</p>
+    </Panel>
+  )
+}
+
 function StartDay() {
   const { data, updateBudget } = useStore()
   const day = data.budget.startDay

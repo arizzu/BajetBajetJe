@@ -19,10 +19,28 @@ export const MYR_FORMAT0 = { style: 'currency', currency: 'MYR', currencyDisplay
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const monthName = (m: number) => MONTHS[m]
 
-/** 2026-12-09 → 9 Dec 2026 */
-export function prettyDate(iso: string) {
+// ── Display preferences (Settings → Display). Set by the data store whenever they change. ──
+
+export type DateOrder = 'dmy' | 'mdy' | 'ymd'
+const prefs: { clock24: boolean; dateOrder: DateOrder } = { clock24: true, dateOrder: 'dmy' }
+export function setDisplayPrefs(p: { clock24: boolean; dateOrder: DateOrder }) {
+  prefs.clock24 = p.clock24
+  prefs.dateOrder = p.dateOrder
+}
+
+/** 2026-12-09 → "9 Dec 2026", "Dec 9, 2026" or "2026-12-09", following the date order setting. */
+export function prettyDate(iso: string, order: DateOrder = prefs.dateOrder) {
   const [y, m, d] = iso.split('-').map(Number)
+  if (order === 'mdy') return `${MONTHS[m - 1]} ${d}, ${y}`
+  if (order === 'ymd') return iso.slice(0, 10)
   return `${d} ${MONTHS[m - 1]} ${y}`
+}
+
+/** "13:05" → "13:05", or "1:05 pm" with the 12-hour clock. */
+export function prettyTime(hhmm: string, clock24: boolean = prefs.clock24) {
+  if (clock24) return hhmm
+  const [h, m] = hhmm.split(':').map(Number)
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`
 }
 
 /** Local date as YYYY-MM-DD (not UTC, so it never shifts a day in Malaysia). */

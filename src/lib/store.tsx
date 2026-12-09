@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { DEFAULT_ASB_SETTINGS, type AsbSettings, type LedgerEntry } from './asb'
 import { DEFAULT_CATEGORIES, missingAutoEntries, type Category, type Transaction } from './budget'
+import { setDisplayPrefs, type DateOrder } from './format'
 import { callSheets, loadSheetsConfig, saveSheetsConfig, type SheetsConfig } from './sheets'
 
 /**
@@ -12,6 +13,10 @@ import { callSheets, loadSheetsConfig, saveSheetsConfig, type SheetsConfig } fro
 export interface BudgetSettings {
   /** Day of the month your budget month starts (1–31). */
   startDay: number
+  /** Show times as 13:05 (true) or 1:05 pm (false). */
+  clock24: boolean
+  /** Order of day, month and year when showing dates. */
+  dateOrder: DateOrder
 }
 
 export interface AppData {
@@ -42,7 +47,7 @@ interface Store {
 }
 
 const CACHE = 'bbj.data'
-const DEFAULT_BUDGET: BudgetSettings = { startDay: 1 }
+const DEFAULT_BUDGET: BudgetSettings = { startDay: 1, clock24: true, dateOrder: 'dmy' }
 const EMPTY: AppData = { asbLedger: [], asbSettings: DEFAULT_ASB_SETTINGS, transactions: [], categories: DEFAULT_CATEGORIES, budget: DEFAULT_BUDGET }
 
 function readCache(): AppData {
@@ -73,7 +78,7 @@ function typed<T extends object>(defaults: T, values: Record<string, unknown>, p
   for (const key of Object.keys(out) as (keyof T & string)[]) {
     const raw = values[`${prefix}.${key}`]
     if (raw === undefined || raw === '') continue
-    ;(out as Record<string, unknown>)[key] = typeof defaults[key] === 'boolean' ? bool(raw) : Number(raw)
+    ;(out as Record<string, unknown>)[key] = typeof defaults[key] === 'boolean' ? bool(raw) : typeof defaults[key] === 'string' ? String(raw) : Number(raw)
   }
   return out
 }
@@ -297,6 +302,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     if (sheets) await pull(sheets).catch(fail)
   }, [sheets, pull, fail])
+
+  // Formatting helpers read these; set before this render reaches the pages.
+  setDisplayPrefs(data.budget)
 
   const value = useMemo<Store>(
     () => ({ data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateBudget, saveCategory, removeCategory, connect, disconnect, reload }),

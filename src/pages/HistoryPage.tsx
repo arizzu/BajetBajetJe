@@ -12,7 +12,7 @@ import { createConfirm, createDialogController, GlassDialog, GlassDialogClose, G
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { PageHeader, Panel, SPRING } from '@/components/ui'
-import { isoDate, money, MYR_FORMAT, prettyDate } from '@/lib/format'
+import { isoDate, money, MYR_FORMAT, prettyDate, prettyTime } from '@/lib/format'
 import { applyFilter, buildItems, groupByDay, totalsOf, type DateMode, type HistoryFilter, type HistoryItem, type ItemKind } from '@/lib/history'
 import { useStore } from '@/lib/store'
 
@@ -42,7 +42,7 @@ function describe(f: HistoryFilter) {
   if (!f.from) return f.mode === 'date' ? 'Pick a date' : 'Pick the first day (showing all until then)'
   let dates = prettyDate(f.from)
   if (f.mode === 'range') dates = f.to ? `${prettyDate(f.from < f.to ? f.from : f.to)} – ${prettyDate(f.from < f.to ? f.to : f.from)}` : `${prettyDate(f.from)} – pick an end date`
-  return f.wholeDay ? `${dates}, whole day` : `${dates}, ${f.timeFrom}–${f.timeTo}${f.mode === 'range' ? ' each day' : ''}`
+  return f.wholeDay ? `${dates}, whole day` : `${dates}, ${prettyTime(f.timeFrom)}–${prettyTime(f.timeTo)}${f.mode === 'range' ? ' each day' : ''}`
 }
 
 export function HistoryPage() {
@@ -210,7 +210,7 @@ export function HistoryPage() {
                                 <p className="truncate text-[15px]">{it.title}</p>
                                 <p className="truncate text-xs text-ios-label2">
                                   {it.subtitle}
-                                  {it.time && ` · ${it.time}`}
+                                  {it.time && ` · ${prettyTime(it.time)}`}
                                 </p>
                               </div>
                               <span className={`text-[15px] font-semibold tnum ${it.kind === 'saving' ? 'text-ios-green' : it.kind === 'income' ? 'text-[#64d2ff]' : it.kind === 'asb' ? 'text-series-1' : ''}`}>

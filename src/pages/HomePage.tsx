@@ -11,7 +11,7 @@ import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { PageHeader, Panel, PanelTitle, SPRING, SyncBadge } from '@/components/ui'
 import { ledgerBalance } from '@/lib/asb'
 import { moneyLeft, periodFor, slotColor, summary, totalsByCategory } from '@/lib/budget'
-import { money, MYR_FORMAT, prettyDate } from '@/lib/format'
+import { money, MYR_FORMAT, prettyDate, prettyTime } from '@/lib/format'
 import { useStore } from '@/lib/store'
 
 type View = 'pie' | 'bars'
@@ -167,7 +167,7 @@ export function HomePage() {
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[15px]">{t.note || c?.name || 'Unknown'}</p>
                             <p className="text-xs text-ios-label2">
-                              {c?.name} · {prettyDate(t.date)}, {t.time}
+                              {c?.name} · {prettyDate(t.date)}, {prettyTime(t.time)}
                             </p>
                           </div>
                           <span className={`text-[15px] font-semibold tnum ${c?.kind === 'saving' ? 'text-ios-green' : c?.kind === 'income' ? 'text-[#64d2ff]' : ''}`}>
