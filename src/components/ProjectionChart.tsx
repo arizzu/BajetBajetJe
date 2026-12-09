@@ -10,7 +10,7 @@ const PAD = { top: 12, right: 4, bottom: 26, left: 52 }
 const GAP = 2 // surface gap between stacked segments
 
 /** Ticks on a 1-2-2.5-5 scale, about four of them. */
-function niceTicks(max: number) {
+export function niceTicks(max: number) {
   if (max <= 0) return [0]
   const raw = max / 4
   const mag = 10 ** Math.floor(Math.log10(raw))
@@ -22,7 +22,7 @@ function niceTicks(max: number) {
 }
 
 /** A bar segment whose top and bottom ride springs: the chart moves as the inputs change. */
-function SpringBar({ x, w, top, bottom, color, round }: { x: number; w: number; top: number; bottom: number; color: string; round: boolean }) {
+export function SpringBar({ x, w, top, bottom, color, round }: { x: number; w: number; top: number; bottom: number; color: string; round: boolean }) {
   const t = useSpring(bottom, SPRING)
   const b = useSpring(bottom, SPRING)
   const sx = useSpring(x, SPRING)

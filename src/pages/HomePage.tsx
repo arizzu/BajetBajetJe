@@ -1,32 +1,217 @@
-import { HugeiconsIcon } from '@hugeicons/react'
-import { ChartIncreaseIcon } from '@hugeicons/core-free-icons'
 import NumberFlow from '@number-flow/react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Add01Icon, ArrowLeft01Icon, ArrowRight01Icon, ChartIncreaseIcon } from '@hugeicons/core-free-icons'
+import { AnimatePresence, motion } from 'motion/react'
+import { useMemo, useState } from 'react'
 
-import { PageHeader, Panel, SyncBadge } from '@/components/ui'
+import { AddTransactionDialog } from '@/components/AddTransaction'
+import { CategoryBars, DonutChart, SliceList, TrendChart, type Slice, type TrendPoint } from '@/components/BudgetCharts'
+import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { createDialogController } from '@/components/liquid-glass/glass-dialog'
+import { PageHeader, Panel, PanelTitle, SPRING, SyncBadge } from '@/components/ui'
 import { ledgerBalance } from '@/lib/asb'
-import { MYR_FORMAT } from '@/lib/format'
+import { periodFor, slotColor, summary, totalsByCategory } from '@/lib/budget'
+import { money, MYR_FORMAT, prettyDate } from '@/lib/format'
 import { useStore } from '@/lib/store'
+
+type View = 'pie' | 'bars'
+type Kind = 'expense' | 'all'
 
 export function HomePage() {
   const { data } = useStore()
+  const [offset, setOffset] = useState(0)
+  const [view, setView] = useState<View>('pie')
+  const [kind, setKind] = useState<Kind>('expense')
+  const [addDialog] = useState(() => createDialogController())
+
+  const period = useMemo(() => periodFor(data.budget.startDay, offset), [data.budget.startDay, offset])
+  const totals = useMemo(() => totalsByCategory(data.transactions, data.categories, period), [data.transactions, data.categories, period])
+  const sum = summary(totals)
+
+  const slices: Slice[] = totals
+    .filter((t) => kind === 'all' || t.category.kind === 'expense')
+    .map((t) => ({ id: t.category.id, name: t.category.name, color: slotColor(t.category.slot), value: t.total, limit: t.category.fixed || undefined }))
+
+  // The six budget months up to the one shown.
+  const trend: TrendPoint[] = useMemo(() => {
+    const saving = data.categories.find((c) => c.kind === 'saving')
+    return Array.from({ length: 6 }, (_, i) => {
+      const p = periodFor(data.budget.startDay, offset - 5 + i)
+      const t = totalsByCategory(data.transactions, data.categories, p)
+      return {
+        label: p.short,
+        expenses: t.filter((x) => x.category.kind === 'expense').map((x) => ({ id: x.category.id, color: slotColor(x.category.slot), value: x.total })),
+        saved: t.filter((x) => x.category.kind === 'saving').reduce((s, x) => s + x.total, 0),
+        savedColor: saving ? slotColor(saving.slot) : '#0aac23',
+      }
+    })
+  }, [data.transactions, data.categories, data.budget.startDay, offset])
+
+  const recent = useMemo(
+    () =>
+      data.transactions
+        .filter((t) => t.date >= period.start && t.date <= period.end)
+        .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
+        .slice(0, 5),
+    [data.transactions, period],
+  )
+  const catById = new Map(data.categories.map((c) => [c.id, c]))
+
   return (
     <>
-      <PageHeader title="BajetBajetJe" subtitle="Expense and savings charts are coming next" action={<SyncBadge />} />
-      <div className="grid gap-3 md:grid-cols-2">
-        <Panel>
-          <a href="#/investment" className="flex items-center gap-3">
-            <span className="grid size-11 place-items-center rounded-full bg-series-1/15 text-series-1">
-              <HugeiconsIcon icon={ChartIncreaseIcon} className="size-5" />
-            </span>
-            <div>
-              <p className="text-[13px] text-ios-label2">ASB balance</p>
-              <p className="text-2xl font-semibold tnum">
-                <NumberFlow value={ledgerBalance(data.asbLedger)} format={MYR_FORMAT} locales="en-MY" />
-              </p>
-            </div>
-          </a>
-        </Panel>
+      <PageHeader
+        title="BajetBajetJe"
+        subtitle={<SyncBadge />}
+        action={
+          <GlassButton material="tinted" className="bg-ios-blue text-white" icon={<HugeiconsIcon icon={Add01Icon} />} iconPosition="start" onClick={() => void addDialog.open()}>
+            Add
+          </GlassButton>
+        }
+      />
+
+      {/* The budget month, and stepping through past ones. */}
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <GlassButton material="tinted" className="w-10 !px-0 bg-ios-panel text-white" aria-label="Previous month" icon={<HugeiconsIcon icon={ArrowLeft01Icon} />} onClick={() => setOffset((o) => o - 1)} />
+        <div className="relative h-10 min-w-0 flex-1 overflow-hidden text-center">
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.div key={period.start} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={SPRING} className="flex h-10 flex-col justify-center">
+              <span className="truncate text-[17px] font-semibold">{period.label}</span>
+              {data.budget.startDay !== 1 && <span className="text-[11px] text-ios-label2">Budget month starts on day {data.budget.startDay}</span>}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+        <GlassButton material="tinted" className="w-10 !px-0 bg-ios-panel text-white" aria-label="Next month" icon={<HugeiconsIcon icon={ArrowRight01Icon} />} disabled={offset >= 0} onClick={() => setOffset((o) => Math.min(0, o + 1))} />
       </div>
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start">
+        <div className="grid min-w-0 grid-cols-1 gap-3">
+          {/* Spent and saved this month */}
+          <div className="grid grid-cols-2 gap-3">
+            <Total label="Spent" value={sum.spent} planned={sum.plannedSpend} />
+            <Total label="Saved" value={sum.saved} planned={sum.plannedSave} accent />
+          </div>
+
+          <Panel>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <GlassTabs
+                aria-label="Chart"
+                value={view}
+                onValueChange={(v: string) => setView(v as View)}
+                options={[
+                  { value: 'pie', label: 'Pie' },
+                  { value: 'bars', label: 'Bars' },
+                ]}
+              />
+              <GlassTabs
+                aria-label="Show"
+                value={kind}
+                onValueChange={(v: string) => setKind(v as Kind)}
+                options={[
+                  { value: 'expense', label: 'Expenses' },
+                  { value: 'all', label: '+ Savings' },
+                ]}
+              />
+            </div>
+            {/* Switching chart type only fades; the chart's own springs do the moving. */}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div key={view} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.14 }}>
+                {view === 'pie' ? (
+                  <div className="grid items-center gap-5 md:grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-1 xl:grid-cols-[auto_minmax(0,1fr)]">
+                    <DonutChart slices={slices} caption={kind === 'all' ? 'Spent + saved' : 'Spent'} />
+                    <SliceList slices={slices} />
+                  </div>
+                ) : (
+                  <CategoryBars slices={slices} />
+                )}
+              </motion.div>
+            </AnimatePresence>
+            {sum.spent === 0 && sum.saved === 0 && (
+              <p className="mt-4 rounded-2xl bg-ios-raised p-3.5 text-sm text-ios-label2">Nothing recorded for {period.label} yet. Press Add to put in your first expense.</p>
+            )}
+          </Panel>
+        </div>
+
+        <div className="grid min-w-0 grid-cols-1 gap-3">
+          <Panel>
+            <PanelTitle>Last 6 months</PanelTitle>
+            <p className="mb-1.5 text-xs text-ios-label2">Each month: spending stacked by category, savings beside it.</p>
+            <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ios-label2">
+              {data.categories.map((c) => (
+                <span key={c.id} className="inline-flex items-center gap-1.5">
+                  <span className="size-2.5 rounded-sm" style={{ background: slotColor(c.slot) }} />
+                  {c.name}
+                </span>
+              ))}
+            </div>
+            <TrendChart points={trend} />
+          </Panel>
+
+          <Panel>
+            <PanelTitle action={<a href="#/history" className="text-sm font-medium text-ios-blue">See all</a>}>Recent</PanelTitle>
+            {recent.length === 0 ? (
+              <p className="text-sm text-ios-label2">No transactions this month.</p>
+            ) : (
+              <ul className="divide-y divide-white/6">
+                <AnimatePresence initial={false}>
+                  {recent.map((t) => {
+                    const c = catById.get(t.categoryId)
+                    return (
+                      <motion.li key={t.id} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={SPRING} className="overflow-hidden">
+                        <div className="flex items-center gap-3 py-2.5">
+                          <span className="size-2.5 shrink-0 rounded-full" style={{ background: c ? slotColor(c.slot) : '#8e8e93' }} />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[15px]">{t.note || c?.name || 'Unknown'}</p>
+                            <p className="text-xs text-ios-label2">
+                              {c?.name} · {prettyDate(t.date)}, {t.time}
+                            </p>
+                          </div>
+                          <span className={`text-[15px] font-semibold tnum ${c?.kind === 'saving' ? 'text-ios-green' : ''}`}>{money(t.amount)}</span>
+                        </div>
+                      </motion.li>
+                    )
+                  })}
+                </AnimatePresence>
+              </ul>
+            )}
+          </Panel>
+
+          <Panel>
+            <a href="#/investment" className="flex items-center gap-3">
+              <span className="grid size-11 place-items-center rounded-full bg-series-1/15 text-series-1">
+                <HugeiconsIcon icon={ChartIncreaseIcon} className="size-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] text-ios-label2">ASB balance</p>
+                <p className="text-xl font-semibold tnum">
+                  <NumberFlow value={ledgerBalance(data.asbLedger)} format={MYR_FORMAT} locales="en-MY" />
+                </p>
+              </div>
+              <HugeiconsIcon icon={ArrowRight01Icon} className="size-5 text-ios-label2" />
+            </a>
+          </Panel>
+        </div>
+      </div>
+
+      <AddTransactionDialog controller={addDialog} />
     </>
+  )
+}
+
+function Total({ label, value, planned, accent }: { label: string; value: number; planned: number; accent?: boolean }) {
+  return (
+    <Panel className="!p-4">
+      <p className="text-[13px] font-medium text-ios-label2">{label}</p>
+      <p className={`mt-1 truncate text-[26px] leading-tight font-bold tracking-tight tnum ${accent ? 'text-ios-green' : ''}`}>
+        <NumberFlow value={value} format={MYR_FORMAT} locales="en-MY" />
+      </p>
+      {planned > 0 && (
+        <>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/8">
+            <motion.div className={`h-full rounded-full ${accent ? 'bg-ios-green' : value > planned ? 'bg-ios-red' : 'bg-white/70'}`} initial={false} animate={{ width: `${Math.min(100, (value / planned) * 100)}%` }} transition={SPRING} />
+          </div>
+          <p className="mt-1 text-xs text-ios-label2 tnum">of {money(planned)} planned</p>
+        </>
+      )}
+    </Panel>
   )
 }

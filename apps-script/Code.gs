@@ -8,14 +8,20 @@
  *  4. Copy the web app URL (ends in /exec). In the app: Settings → Google Sheets → paste URL + TOKEN.
  *
  * Sheets are created on first use, with a header row:
- *   ASB       id | date | type | amount | note
- *   Settings  key | value
+ *   ASB           id | date | type | amount | note
+ *   Transactions  id | date | time | category | amount | note
+ *   Categories    id | name | kind | fixed | slot
+ *   Settings      key | value
+ *
+ * After pasting a new version: Deploy → Manage deployments → edit → Version: New version.
  *
  * The app sends POST requests with a JSON body: { action, token, ...payload }.
  */
 
 var SHEETS = {
   ASB: ['id', 'date', 'type', 'amount', 'note'],
+  Transactions: ['id', 'date', 'time', 'category', 'amount', 'note'],
+  Categories: ['id', 'name', 'kind', 'fixed', 'slot'],
   Settings: ['key', 'value'],
 };
 
@@ -47,11 +53,18 @@ function run(body) {
     case 'ping':
       return 'pong';
     case 'getAll':
-      return { asbLedger: readRows('ASB'), settings: readSettings() };
+      return {
+        asbLedger: readRows('ASB'),
+        transactions: readRows('Transactions'),
+        categories: readRows('Categories'),
+        settings: readSettings(),
+      };
     case 'list':
       return readRows(need(body.sheet));
     case 'append':
       return appendRow(need(body.sheet), body.row);
+    case 'update':
+      return updateRow(need(body.sheet), body.row);
     case 'remove':
       return removeRow(need(body.sheet), body.id);
     case 'setSettings':
@@ -73,8 +86,9 @@ function sheet(name) {
     sh = ss.insertSheet(name);
     sh.getRange(1, 1, 1, SHEETS[name].length).setValues([SHEETS[name]]).setFontWeight('bold');
     sh.setFrozenRows(1);
-    // Keep dates as plain text (YYYY-MM-DD) so they never shift time zone.
-    if (name === 'ASB') sh.getRange('B:B').setNumberFormat('@');
+    // Keep dates and times as plain text (YYYY-MM-DD, HH:mm) so they never shift time zone.
+    if (name === 'ASB' || name === 'Transactions') sh.getRange('B:B').setNumberFormat('@');
+    if (name === 'Transactions') sh.getRange('C:C').setNumberFormat('@');
   }
   return sh;
 }
@@ -89,7 +103,7 @@ function readRows(name) {
       var o = {};
       header.forEach(function (h, i) {
         var v = r[i];
-        if (v instanceof Date) v = Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+        if (v instanceof Date) v = Utilities.formatDate(v, Session.getScriptTimeZone(), h === 'time' ? 'HH:mm' : 'yyyy-MM-dd');
         o[h] = v;
       });
       return o;
@@ -102,6 +116,20 @@ function appendRow(name, row) {
   var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
   sh.appendRow(header.map(function (h) { return row[h] === undefined ? '' : row[h]; }));
   return row.id;
+}
+
+function updateRow(name, row) {
+  if (!row || !row.id) throw new Error('A row needs an id.');
+  var sh = sheet(name);
+  var header = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  var ids = sh.getRange(1, 1, sh.getLastRow(), 1).getValues();
+  for (var i = 1; i < ids.length; i++) {
+    if (String(ids[i][0]) === String(row.id)) {
+      sh.getRange(i + 1, 1, 1, header.length).setValues([header.map(function (h) { return row[h] === undefined ? '' : row[h]; })]);
+      return row.id;
+    }
+  }
+  return appendRow(name, row);
 }
 
 function removeRow(name, id) {

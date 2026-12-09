@@ -2,15 +2,24 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { DEFAULT_ASB_SETTINGS, type AsbSettings, type LedgerEntry } from './asb'
+import { DEFAULT_CATEGORIES, type Category, type Transaction } from './budget'
 import { callSheets, loadSheetsConfig, saveSheetsConfig, type SheetsConfig } from './sheets'
 
 /**
  * App data. Google Sheets is the source of truth when connected; a copy is kept in
  * localStorage so the app opens instantly and works before you connect a sheet.
  */
+export interface BudgetSettings {
+  /** Day of the month your budget month starts (1–31). */
+  startDay: number
+}
+
 export interface AppData {
   asbLedger: LedgerEntry[]
   asbSettings: AsbSettings
+  transactions: Transaction[]
+  categories: Category[]
+  budget: BudgetSettings
 }
 
 type Status = 'local' | 'loading' | 'synced' | 'saving' | 'error'
@@ -22,50 +31,66 @@ interface Store {
   addAsbEntry: (entry: Omit<LedgerEntry, 'id'>) => Promise<void>
   removeAsbEntry: (id: string) => Promise<void>
   updateAsbSettings: (patch: Partial<AsbSettings>) => void
+  addTransaction: (t: Omit<Transaction, 'id'>) => Promise<void>
+  removeTransaction: (id: string) => Promise<void>
+  updateBudget: (patch: Partial<BudgetSettings>) => void
   connect: (cfg: SheetsConfig) => Promise<void>
   disconnect: () => void
   reload: () => Promise<void>
 }
 
 const CACHE = 'bbj.data'
-const EMPTY: AppData = { asbLedger: [], asbSettings: DEFAULT_ASB_SETTINGS }
+const DEFAULT_BUDGET: BudgetSettings = { startDay: 1 }
+const EMPTY: AppData = { asbLedger: [], asbSettings: DEFAULT_ASB_SETTINGS, transactions: [], categories: DEFAULT_CATEGORIES, budget: DEFAULT_BUDGET }
 
 function readCache(): AppData {
   try {
     const raw = localStorage.getItem(CACHE)
     if (!raw) return EMPTY
-    const parsed = JSON.parse(raw) as Partial<AppData>
-    return { asbLedger: parsed.asbLedger ?? [], asbSettings: { ...DEFAULT_ASB_SETTINGS, ...parsed.asbSettings } }
+    const p = JSON.parse(raw) as Partial<AppData>
+    return {
+      asbLedger: p.asbLedger ?? [],
+      asbSettings: { ...DEFAULT_ASB_SETTINGS, ...p.asbSettings },
+      transactions: p.transactions ?? [],
+      categories: p.categories?.length ? p.categories : DEFAULT_CATEGORIES,
+      budget: { ...DEFAULT_BUDGET, ...p.budget },
+    }
   } catch {
     return EMPTY
   }
 }
 
-const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
+export const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
 
-/** Sheets stores everything as cells: bring numbers and booleans back to their types. */
-function settingsFromSheet(values: Record<string, unknown>): AsbSettings {
-  const out = { ...DEFAULT_ASB_SETTINGS }
-  for (const key of Object.keys(out) as (keyof AsbSettings)[]) {
-    const raw = values[`asb.${key}`]
+// ── Sheets rows ↔ app types (Sheets stores everything as cells) ────────────
+
+const bool = (v: unknown) => v === true || v === 'TRUE' || v === 'true'
+
+function typed<T extends object>(defaults: T, values: Record<string, unknown>, prefix: string): T {
+  const out = { ...defaults }
+  for (const key of Object.keys(out) as (keyof T & string)[]) {
+    const raw = values[`${prefix}.${key}`]
     if (raw === undefined || raw === '') continue
-    const def = DEFAULT_ASB_SETTINGS[key]
-    ;(out as Record<string, unknown>)[key] = typeof def === 'boolean' ? raw === true || raw === 'TRUE' || raw === 'true' : Number(raw)
+    ;(out as Record<string, unknown>)[key] = typeof defaults[key] === 'boolean' ? bool(raw) : Number(raw)
   }
   return out
 }
 
-function ledgerFromSheet(rows: Record<string, unknown>[]): LedgerEntry[] {
-  return rows
-    .filter((r) => r.id)
-    .map((r) => ({
-      id: String(r.id),
-      date: String(r.date).slice(0, 10),
-      type: String(r.type) as LedgerEntry['type'],
-      amount: Number(r.amount) || 0,
-      note: r.note ? String(r.note) : undefined,
-    }))
-}
+type Row = Record<string, unknown>
+const str = (v: unknown) => (v === undefined || v === null ? '' : String(v))
+
+const ledgerFromSheet = (rows: Row[]): LedgerEntry[] =>
+  rows.filter((r) => r.id).map((r) => ({ id: str(r.id), date: str(r.date).slice(0, 10), type: str(r.type) as LedgerEntry['type'], amount: Number(r.amount) || 0, note: str(r.note) || undefined }))
+
+const transactionsFromSheet = (rows: Row[]): Transaction[] =>
+  rows.filter((r) => r.id).map((r) => ({ id: str(r.id), date: str(r.date).slice(0, 10), time: str(r.time).slice(0, 5) || '00:00', categoryId: str(r.category), amount: Number(r.amount) || 0, note: str(r.note) || undefined }))
+
+const categoriesFromSheet = (rows: Row[]): Category[] =>
+  rows.filter((r) => r.id).map((r) => ({ id: str(r.id), name: str(r.name), kind: r.kind === 'saving' ? 'saving' : 'expense', fixed: Number(r.fixed) || 0, slot: Number(r.slot) || 0 }))
+
+const transactionToRow = (t: Transaction) => ({ id: t.id, date: t.date, time: t.time, category: t.categoryId, amount: t.amount, note: t.note ?? '' })
+
+// ── Provider ───────────────────────────────────────────────────────────────
 
 const StoreContext = createContext<Store | null>(null)
 
@@ -85,8 +110,20 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const pull = useCallback(async (cfg: SheetsConfig) => {
     setStatus('loading')
-    const res = await callSheets<{ asbLedger: Record<string, unknown>[]; settings: Record<string, unknown> }>(cfg, 'getAll')
-    setData({ asbLedger: ledgerFromSheet(res.asbLedger), asbSettings: settingsFromSheet(res.settings) })
+    const res = await callSheets<{ asbLedger: Row[]; transactions?: Row[]; categories?: Row[]; settings: Row }>(cfg, 'getAll')
+    let categories = categoriesFromSheet(res.categories ?? [])
+    if (categories.length === 0) {
+      // A new sheet: write the default categories into it.
+      categories = DEFAULT_CATEGORIES
+      for (const c of categories) await callSheets(cfg, 'append', { sheet: 'Categories', row: c })
+    }
+    setData({
+      asbLedger: ledgerFromSheet(res.asbLedger),
+      asbSettings: typed(DEFAULT_ASB_SETTINGS, res.settings, 'asb'),
+      transactions: transactionsFromSheet(res.transactions ?? []),
+      categories,
+      budget: typed(DEFAULT_BUDGET, res.settings, 'budget'),
+    })
     setStatus('synced')
   }, [])
 
@@ -110,43 +147,60 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [sheets, fail],
   )
 
-  const addAsbEntry = useCallback(
-    async (entry: Omit<LedgerEntry, 'id'>) => {
-      const full = { ...entry, id: newId() }
-      setData((d) => ({ ...d, asbLedger: [...d.asbLedger, full] }))
+  /** Add a row to a list: shown at once, rolled back if Sheets refuses. */
+  const addTo = useCallback(
+    async <K extends 'asbLedger' | 'transactions'>(key: K, sheet: string, item: AppData[K][number], row: Row) => {
+      setData((d) => ({ ...d, [key]: [...d[key], item] }))
       try {
-        await write('append', { sheet: 'ASB', row: { ...full, note: full.note ?? '' } })
+        await write('append', { sheet, row })
       } catch {
-        setData((d) => ({ ...d, asbLedger: d.asbLedger.filter((e) => e.id !== full.id) }))
+        setData((d) => ({ ...d, [key]: (d[key] as { id: string }[]).filter((e) => e.id !== item.id) }))
       }
     },
     [write],
   )
 
-  const removeAsbEntry = useCallback(
-    async (id: string) => {
-      let removed: LedgerEntry | undefined
+  const removeFrom = useCallback(
+    async (key: 'asbLedger' | 'transactions', sheet: string, id: string) => {
+      let removed: { id: string } | undefined
       setData((d) => {
-        removed = d.asbLedger.find((e) => e.id === id)
-        return { ...d, asbLedger: d.asbLedger.filter((e) => e.id !== id) }
+        removed = (d[key] as { id: string }[]).find((e) => e.id === id)
+        return { ...d, [key]: (d[key] as { id: string }[]).filter((e) => e.id !== id) }
       })
       try {
-        await write('remove', { sheet: 'ASB', id })
+        await write('remove', { sheet, id })
       } catch {
-        if (removed) setData((d) => ({ ...d, asbLedger: [...d.asbLedger, removed!] }))
+        if (removed) setData((d) => ({ ...d, [key]: [...d[key], removed] }))
       }
     },
     [write],
   )
+
+  const addAsbEntry = useCallback(
+    (entry: Omit<LedgerEntry, 'id'>) => {
+      const full = { ...entry, id: newId() }
+      return addTo('asbLedger', 'ASB', full, { ...full, note: full.note ?? '' })
+    },
+    [addTo],
+  )
+  const removeAsbEntry = useCallback((id: string) => removeFrom('asbLedger', 'ASB', id), [removeFrom])
+
+  const addTransaction = useCallback(
+    (t: Omit<Transaction, 'id'>) => {
+      const full = { ...t, id: newId() }
+      return addTo('transactions', 'Transactions', full, transactionToRow(full))
+    },
+    [addTo],
+  )
+  const removeTransaction = useCallback((id: string) => removeFrom('transactions', 'Transactions', id), [removeFrom])
 
   // Settings change as you type: save them to the sheet once you pause.
   const pending = useRef<Record<string, unknown>>({})
   const timer = useRef<number | undefined>(undefined)
-  const updateAsbSettings = useCallback(
-    (patch: Partial<AsbSettings>) => {
-      setData((d) => ({ ...d, asbSettings: { ...d.asbSettings, ...patch } }))
+  const queueSettings = useCallback(
+    (prefix: string, patch: object) => {
       if (!sheets) return
-      for (const [k, v] of Object.entries(patch)) pending.current[`asb.${k}`] = v
+      for (const [k, v] of Object.entries(patch)) pending.current[`${prefix}.${k}`] = v
       clearTimeout(timer.current)
       timer.current = window.setTimeout(() => {
         const values = pending.current
@@ -157,15 +211,28 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [sheets, write],
   )
 
-  const connect = useCallback(
-    async (cfg: SheetsConfig) => {
-      // Check it answers before keeping it.
-      await callSheets(cfg, 'ping')
-      saveSheetsConfig(cfg)
-      setSheets(cfg)
+  const updateAsbSettings = useCallback(
+    (patch: Partial<AsbSettings>) => {
+      setData((d) => ({ ...d, asbSettings: { ...d.asbSettings, ...patch } }))
+      queueSettings('asb', patch)
     },
-    [],
+    [queueSettings],
   )
+
+  const updateBudget = useCallback(
+    (patch: Partial<BudgetSettings>) => {
+      setData((d) => ({ ...d, budget: { ...d.budget, ...patch } }))
+      queueSettings('budget', patch)
+    },
+    [queueSettings],
+  )
+
+  const connect = useCallback(async (cfg: SheetsConfig) => {
+    // Check it answers before keeping it.
+    await callSheets(cfg, 'ping')
+    saveSheetsConfig(cfg)
+    setSheets(cfg)
+  }, [])
 
   const disconnect = useCallback(() => {
     saveSheetsConfig(null)
@@ -178,8 +245,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [sheets, pull, fail])
 
   const value = useMemo<Store>(
-    () => ({ data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, connect, disconnect, reload }),
-    [data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, connect, disconnect, reload],
+    () => ({ data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateBudget, connect, disconnect, reload }),
+    [data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateBudget, connect, disconnect, reload],
   )
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }
