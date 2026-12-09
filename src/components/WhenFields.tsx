@@ -1,7 +1,7 @@
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Calendar03Icon, Clock01Icon } from '@hugeicons/core-free-icons'
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import { GlassDateReel } from '@/components/liquid-glass/glass-date-reel'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
@@ -26,29 +26,33 @@ export function WhenFields({ defaultDate, defaultTime, withTime = true }: { defa
   const panel = useRef<HTMLDivElement>(null)
   const toggle = (which: 'date' | 'time') => setOpen((o) => (o === which ? null : which))
 
+  // A tap on the field opens its picker (and never closes it, so a stray tap mid-choice loses
+  // nothing); the icon opens and closes it.
   const field = (which: 'date' | 'time', label: string, shown: string, icon: typeof Calendar03Icon) => (
     <GlassInput
       aria-label={label}
-      aria-expanded={open === which}
-      aria-haspopup="dialog"
       readOnly
       inputMode="none"
       value={shown}
       clearable={false}
-      onClick={() => toggle(which)}
-      onKeyDown={(e: KeyboardEvent) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          toggle(which)
-        }
-      }}
-      end={<HugeiconsIcon icon={icon} className={`size-4 transition-colors ${open === which ? 'text-ios-blue' : ''}`} />}
+      onClick={() => setOpen(which)}
+      end={
+        <button
+          type="button"
+          aria-label={`${open === which ? 'Close' : 'Open'} ${which === 'date' ? 'calendar' : 'time picker'}`}
+          aria-expanded={open === which}
+          onClick={() => toggle(which)}
+          className={`-mr-2 grid size-9 cursor-pointer place-items-center rounded-full transition-colors hover:bg-white/10 ${open === which ? 'bg-ios-blue/20 text-ios-blue' : ''}`}
+        >
+          <HugeiconsIcon icon={icon} className="size-[18px]" />
+        </button>
+      }
       className={`w-full cursor-pointer [&_input]:cursor-pointer ${open === which ? 'ring-1 ring-ios-blue/60' : ''}`}
     />
   )
 
   return (
-    <div data-picker-open={open ? "" : undefined} className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
+    <div data-picker-open={open ? '' : undefined} className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
       <input type="hidden" name="date" value={date} />
       {withTime && <input type="hidden" name="time" value={time} />}
       <div className={`grid gap-2 ${withTime ? 'grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
@@ -83,11 +87,8 @@ export function WhenFields({ defaultDate, defaultTime, withTime = true }: { defa
                     to={null}
                     marked={NONE}
                     compact
-                    onChange={(d) => {
-                      if (!d) return
-                      setDate(d)
-                      setOpen(null)
-                    }}
+                    // Stays open after a pick, so a wrong tap is fixed with another; the icon closes it.
+                    onChange={(d) => d && setDate(d)}
                   />
                 </LayoutGroup>
               ) : (
