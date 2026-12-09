@@ -209,7 +209,8 @@ export function missingAutoEntries(categories: Category[], transactions: Transac
       if (p.end < c.autoSince) break
       const id = autoId(c.id, p.start)
       const date = c.kind === 'income' ? arrivalIn(p, c.day) : p.start
-      if (date > iso(today)) continue
+      // Not before it arrives, and never before recording was turned on (a changed start day can move it earlier).
+      if (date > iso(today) || date < c.autoSince) continue
       if (!have.has(id)) out.push({ id, date, time: '00:00', categoryId: c.id, amount: c.fixed, note: `${c.name} (monthly)` })
     }
   }
