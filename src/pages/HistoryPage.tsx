@@ -125,12 +125,12 @@ export function HistoryPage() {
                   <AnimatePresence initial={false}>
                     {!filter.wholeDay && (
                       <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={SPRING} className="overflow-hidden">
-                        <div className="grid grid-cols-2 gap-2 pt-3">
-                          <label className="flex flex-col gap-1.5">
+                        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 pt-3">
+                          <label className="flex min-w-0 flex-col gap-1.5">
                             <span className="px-1 text-[13px] font-medium text-ios-label2">From</span>
                             <GlassInput material="tinted" className="w-full bg-ios-raised" type="time" value={filter.timeFrom} clearable={false} onValueChange={(v: string) => v && set({ timeFrom: v })} />
                           </label>
-                          <label className="flex flex-col gap-1.5">
+                          <label className="flex min-w-0 flex-col gap-1.5">
                             <span className="px-1 text-[13px] font-medium text-ios-label2">To</span>
                             <GlassInput material="tinted" className="w-full bg-ios-raised" type="time" value={filter.timeTo} clearable={false} onValueChange={(v: string) => v && set({ timeTo: v })} />
                           </label>

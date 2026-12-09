@@ -33,7 +33,7 @@ export function AddTransactionDialog({ controller, entry }: { controller: Contro
         <form
           key={`${opened}-${entry?.id ?? 'new'}`}
           method="dialog"
-          className="grid gap-3"
+          className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3"
           onSubmit={(ev) => {
             const f = new FormData(ev.currentTarget)
             const amount = parseAmount(String(f.get('amount')))
@@ -74,7 +74,7 @@ export function AddTransactionDialog({ controller, entry }: { controller: Contro
             })}
           </div>
           <GlassInput name="amount" aria-label="Amount" required inputMode="decimal" pattern="[0-9.,]+" placeholder="Amount" defaultValue={entry ? String(entry.amount) : undefined} start={<span className="opacity-60">RM</span>} className="w-full" clearLabel="Clear amount" />
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
             <GlassInput name="date" aria-label="Date" type="date" required defaultValue={entry?.date ?? isoDate()} clearable={false} className="w-full" />
             <GlassInput name="time" aria-label="Time" type="time" required defaultValue={entry?.time ?? nowTime()} clearable={false} className="w-full" />
           </div>
