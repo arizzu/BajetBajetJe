@@ -21,18 +21,19 @@ export const monthName = (m: number) => MONTHS[m]
 
 // ── Display preferences (Settings → Display). Set by the data store whenever they change. ──
 
-export type DateOrder = 'dmy' | 'mdy' | 'ymd'
+export type DateOrder = 'dmy' | 'mdy' | 'ymd' | 'ddmmyyyy'
 const prefs: { clock24: boolean; dateOrder: DateOrder } = { clock24: true, dateOrder: 'dmy' }
 export function setDisplayPrefs(p: { clock24: boolean; dateOrder: DateOrder }) {
   prefs.clock24 = p.clock24
   prefs.dateOrder = p.dateOrder
 }
 
-/** 2026-12-09 → "9 Dec 2026", "Dec 9, 2026" or "2026-12-09", following the date order setting. */
+/** 2026-12-09 → "9 Dec 2026", "Dec 9, 2026", "2026-12-09" or "09/12/2026", following the date format setting. */
 export function prettyDate(iso: string, order: DateOrder = prefs.dateOrder) {
   const [y, m, d] = iso.split('-').map(Number)
   if (order === 'mdy') return `${MONTHS[m - 1]} ${d}, ${y}`
   if (order === 'ymd') return iso.slice(0, 10)
+  if (order === 'ddmmyyyy') return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`
   return `${d} ${MONTHS[m - 1]} ${y}`
 }
 

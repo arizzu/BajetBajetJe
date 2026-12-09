@@ -11,7 +11,7 @@ import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { PageHeader, Panel, PanelTitle, SPRING, SyncBadge } from '@/components/ui'
 import { nextSlot, periodFor, slotColor, type Category, type CategoryKind } from '@/lib/budget'
-import { isoDate, money, prettyDate, prettyTime, type DateOrder } from '@/lib/format'
+import { isoDate, money, prettyDate, prettyTime } from '@/lib/format'
 import { newId, useStore } from '@/lib/store'
 import { dayLabel } from '@/lib/format'
 import scriptSource from '../../apps-script/Code.gs?raw'
@@ -82,7 +82,7 @@ function DisplayPrefs() {
     <Panel>
       <PanelTitle>Display</PanelTitle>
       <div className="grid gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[15px]">Time</p>
             <p className="text-xs text-ios-label2 tnum">e.g. {prettyTime(sample, data.budget.clock24)}</p>
@@ -98,15 +98,28 @@ function DisplayPrefs() {
           />
         </div>
         <div>
-          <p className="text-[15px]">Date order</p>
-          <p className="mb-2 text-xs text-ios-label2">Day first, month first or year first.</p>
-          <GlassTabs
-            aria-label="Date order"
-            className="w-full"
-            value={data.budget.dateOrder}
-            onValueChange={(v: string) => updateBudget({ dateOrder: v as DateOrder })}
-            options={(['dmy', 'mdy', 'ymd'] as const).map((o) => ({ value: o, label: prettyDate(today, o) }))}
-          />
+          <p className="mb-2 text-[15px]">Date format</p>
+          {/* Four formats wrap two by two on a phone; the highlight springs between them. */}
+          <div role="radiogroup" aria-label="Date format" className="grid grid-cols-2 gap-1 rounded-2xl bg-ios-raised p-1 sm:grid-cols-4">
+            {(['dmy', 'ddmmyyyy', 'mdy', 'ymd'] as const).map((o) => {
+              const on = data.budget.dateOrder === o
+              return (
+                <motion.button
+                  key={o}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => updateBudget({ dateOrder: o })}
+                  whileTap={{ scale: 0.95 }}
+                  transition={SPRING}
+                  className={`relative h-9 cursor-pointer rounded-xl text-[14px] font-medium tnum ${on ? 'text-white' : 'text-white/60'}`}
+                >
+                  {on && <motion.span layoutId="date-format-on" transition={SPRING} className="absolute inset-0 rounded-xl bg-[#48484a]" />}
+                  <span className="relative">{prettyDate(today, o)}</span>
+                </motion.button>
+              )
+            })}
+          </div>
         </div>
       </div>
       <p className="mt-3 text-xs text-ios-label2">Date and time pickers follow your device's own settings.</p>
