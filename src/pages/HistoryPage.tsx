@@ -2,7 +2,9 @@ import NumberFlow from '@number-flow/react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Add01Icon, Delete02Icon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+
+import { useKept } from '@/lib/useKept'
 
 import { AddTransactionDialog } from '@/components/AddTransaction'
 import { Calendar } from '@/components/Calendar'
@@ -48,8 +50,9 @@ function describe(f: HistoryFilter) {
 
 export function HistoryPage() {
   const { data, removeTransaction, removeAsbEntry, hiddenIds } = useStore()
-  const [filter, setFilter] = useState<HistoryFilter>({ mode: 'all', from: null, to: null, wholeDay: true, timeFrom: '00:00', timeTo: '23:59', kinds: ['expense', 'saving', 'income', 'asb'] })
-  const [shown, setShown] = useState(PAGE)
+  // Filter and how many are shown are kept when you visit another page and come back (until a refresh).
+  const [filter, setFilter] = useKept<HistoryFilter>('history.filter', { mode: 'all', from: null, to: null, wholeDay: true, timeFrom: '00:00', timeTo: '23:59', kinds: ['expense', 'saving', 'income', 'asb'] })
+  const [shown, setShown] = useKept('history.shown', PAGE)
   const [addDialog] = useState(() => createDialogController())
   const [editDialog] = useState(() => createDialogController())
   const [editing, setEditing] = useState<Transaction | null>(null)
@@ -57,7 +60,10 @@ export function HistoryPage() {
 
   const set = (patch: Partial<HistoryFilter>) => setFilter((f) => ({ ...f, ...patch }))
   // A new filter starts again from the first ten.
-  useEffect(() => setShown(PAGE), [filter])
+  const firstFilter = useRef(filter)
+  useEffect(() => {
+    if (filter !== firstFilter.current) setShown(PAGE)
+  }, [filter, setShown])
 
   const all = useMemo(() => buildItems(data.transactions, data.categories, data.asbLedger, hiddenIds), [data.transactions, data.categories, data.asbLedger, hiddenIds])
   const marked = useMemo(() => new Set(all.map((i) => i.date)), [all])

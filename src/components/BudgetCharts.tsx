@@ -61,7 +61,7 @@ export function DonutChart({ slices, size = 220, caption }: { slices: Slice[]; s
   const active = slices.find((s) => s.id === hover)
 
   return (
-    <div className="relative mx-auto" style={{ width: size, height: size }} onPointerLeave={() => setHover(null)}>
+    <div className="chart-touch relative mx-auto" style={{ width: size, height: size }} onPointerLeave={() => setHover(null)} onContextMenu={(e) => e.preventDefault()}>
       <svg width={size} height={size} role="img" aria-label={`${caption}: ${slices.filter((s) => s.value > 0).map((s) => `${s.name} ${money(s.value)}`).join(', ') || 'nothing yet'}`} className="overflow-visible">
         {total === 0 && <circle cx={size / 2} cy={size / 2} r={(size / 2 - 8) * 0.82} fill="none" stroke="#ffffff" strokeOpacity={0.08} strokeWidth={(size / 2 - 8) * 0.36} />}
         {slices.map((s, i) => (
@@ -90,7 +90,7 @@ export function DonutChart({ slices, size = 220, caption }: { slices: Slice[]; s
 export function SliceList({ slices, onHover }: { slices: Slice[]; onHover?: (id: string | null) => void }) {
   const total = slices.reduce((s, x) => s + x.value, 0)
   return (
-    <ul className="divide-y divide-white/6" onPointerLeave={() => onHover?.(null)}>
+    <ul className="chart-touch divide-y divide-white/6" onPointerLeave={() => onHover?.(null)}>
       {slices.map((s) => (
         <li key={s.id} className="flex items-center gap-3 py-2" onPointerEnter={() => onHover?.(s.id)}>
           <span className="size-3 shrink-0 rounded-[4px]" style={{ background: s.color }} />
@@ -183,7 +183,7 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
   const hovered = hover !== null ? points[hover] : null
 
   return (
-    <div ref={wrap} className="relative w-full min-w-0 select-none" onPointerLeave={() => setHover(null)}>
+    <div ref={wrap} className="chart-touch relative w-full min-w-0" onPointerLeave={() => setHover(null)} onContextMenu={(e) => e.preventDefault()}>
       <svg width={width} height={H} role="img" aria-label="Spending by category and savings, last months" className="block overflow-visible">
         {ticks.map((v) => (
           <g key={v}>

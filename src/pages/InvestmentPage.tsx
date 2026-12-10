@@ -4,6 +4,8 @@ import { Add01Icon, Coins01Icon, Delete02Icon, MoneyReceive01Icon, MoneySend01Ic
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 
+import { useKept } from '@/lib/useKept'
+
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Switch } from '@/components/Toggle'
 import {
@@ -234,7 +236,7 @@ function Ledger({ entries }: { entries: LedgerEntry[] }) {
   const [dialog] = useState(() => createDialogController())
   const [confirm] = useState(() => createConfirm())
   const [type, setType] = useState<LedgerType>('deposit')
-  const [showAll, setShowAll] = useState(false)
+  const [showAll, setShowAll] = useKept('invest.showAll', false)
   const sorted = useMemo(() => [...entries].sort((a, b) => b.date.localeCompare(a.date)), [entries])
   const shown = showAll ? sorted : sorted.slice(0, 6)
 

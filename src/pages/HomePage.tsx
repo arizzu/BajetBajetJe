@@ -4,6 +4,8 @@ import { Add01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ChartInc
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 
+import { useKept } from '@/lib/useKept'
+
 import { AddTransactionDialog } from '@/components/AddTransaction'
 import { CategoryBars, DonutChart, SliceList, TrendChart, type Slice, type TrendPoint } from '@/components/BudgetCharts'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
@@ -20,9 +22,10 @@ type Kind = 'expense' | 'all'
 
 export function HomePage() {
   const { data, hiddenIds } = useStore()
-  const [offset, setOffset] = useState(0)
-  const [view, setView] = useState<View>('pie')
-  const [kind, setKind] = useState<Kind>('expense')
+  // Kept when you visit another page and come back (until a refresh).
+  const [offset, setOffset] = useKept('home.offset', 0)
+  const [view, setView] = useKept<View>('home.view', 'pie')
+  const [kind, setKind] = useKept<Kind>('home.kind', 'expense')
   const [addDialog] = useState(() => createDialogController())
   // The month wheel under the pill; `wheel` counts openings, so each starts at the month shown.
   const [picking, setPicking] = useState(false)

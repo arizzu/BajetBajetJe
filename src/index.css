@@ -44,3 +44,12 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); opaci
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+/* Charts: a long press shows the slice or bar, so the phone must not select text or open its menu. */
+.chart-touch,
+.chart-touch * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
