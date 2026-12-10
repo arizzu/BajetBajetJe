@@ -1,6 +1,6 @@
 import NumberFlow from '@number-flow/react'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Add01Icon, ArrowLeft01Icon, ArrowRight01Icon, ChartIncreaseIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, ChartIncreaseIcon } from '@hugeicons/core-free-icons'
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 
@@ -8,6 +8,7 @@ import { AddTransactionDialog } from '@/components/AddTransaction'
 import { CategoryBars, DonutChart, SliceList, TrendChart, type Slice, type TrendPoint } from '@/components/BudgetCharts'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { createDialogController } from '@/components/liquid-glass/glass-dialog'
+import { GlassDateReel } from '@/components/liquid-glass/glass-date-reel'
 import { PageHeader, Panel, PanelTitle, SPRING, SyncBadge } from '@/components/ui'
 import { ledgerBalance } from '@/lib/asb'
 import { moneyLeft, periodFor, slotColor, summary, totalsByCategory } from '@/lib/budget'
@@ -23,8 +24,17 @@ export function HomePage() {
   const [view, setView] = useState<View>('pie')
   const [kind, setKind] = useState<Kind>('expense')
   const [addDialog] = useState(() => createDialogController())
+  // The month wheel under the pill; `wheel` counts openings, so each starts at the month shown.
+  const [picking, setPicking] = useState(false)
+  const [wheel, setWheel] = useState(0)
 
   const period = useMemo(() => periodFor(data.budget.startDay, offset), [data.budget.startDay, offset])
+  const thisMonth = periodFor(data.budget.startDay, 0).month
+  // A budget month picked on the wheel by the calendar month it is named after: never one still to come.
+  const jumpTo = (ym: string) => {
+    const diff = (Number(ym.slice(0, 4)) - Number(thisMonth.slice(0, 4))) * 12 + Number(ym.slice(5, 7)) - Number(thisMonth.slice(5, 7))
+    setOffset(Math.min(0, diff))
+  }
   const totals = useMemo(() => totalsByCategory(data.transactions, data.categories, data.budget.startDay, period), [data.transactions, data.categories, data.budget.startDay, period])
   const sum = summary(totals)
   const left = moneyLeft(data.transactions, data.categories, data.budget.startDay, period, sum.spent, sum.saved)
@@ -74,17 +84,77 @@ export function HomePage() {
 
       {/* The budget month, and stepping through past ones. */}
       <div className="mb-3 flex items-center justify-between gap-2">
-        <GlassButton material="tinted" className="w-10 !px-0 bg-ios-panel text-white" aria-label="Previous month" icon={<HugeiconsIcon icon={ArrowLeft01Icon} />} onClick={() => setOffset((o) => o - 1)} />
-        <div className="relative h-10 min-w-0 flex-1 overflow-hidden text-center">
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.div key={period.start} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={SPRING} className="flex h-10 flex-col justify-center">
-              <span className="truncate text-[17px] font-semibold">{period.label}</span>
-              {data.budget.startDay !== 1 && <span className="text-[11px] text-ios-label2">Budget month starts on day {data.budget.startDay}</span>}
-            </motion.div>
-          </AnimatePresence>
+        <GlassButton material="tinted" className="w-10 !px-0 bg-ios-panel text-white" aria-label="Previous month" icon={<HugeiconsIcon icon={ArrowLeft01Icon} />} onClick={() => {
+            setOffset((o) => o - 1)
+            setWheel((n) => n + 1)
+          }} />
+        {/* The iOS date pill: tap it for a month and year wheel. */}
+        <div className="flex min-w-0 flex-1 flex-col items-center">
+          <motion.button
+            type="button"
+            aria-label={`${period.label}, ${picking ? 'close the month picker' : 'pick a month'}`}
+            aria-expanded={picking}
+            onClick={() => {
+              if (!picking) setWheel((n) => n + 1)
+              setPicking((p) => !p)
+            }}
+            whileTap={{ scale: 0.95 }}
+            transition={SPRING}
+            className={`flex h-9 max-w-full cursor-pointer items-center gap-1.5 rounded-full px-4 transition-colors ${picking ? 'bg-ios-blue/20 text-ios-blue' : 'bg-white/10 hover:bg-white/14'}`}
+          >
+            <span className="relative h-6 min-w-0 overflow-hidden">
+              <span className="invisible block truncate text-[17px] font-semibold">{period.label}</span>
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span key={period.start} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={SPRING} className="absolute inset-0 truncate text-center text-[17px] font-semibold">
+                  {period.label}
+                </motion.span>
+              </AnimatePresence>
+            </span>
+            <motion.span initial={false} animate={{ rotate: picking ? 180 : 0 }} transition={SPRING} className="grid shrink-0 place-items-center">
+              <HugeiconsIcon icon={ArrowDown01Icon} className="size-4" />
+            </motion.span>
+          </motion.button>
+          {data.budget.startDay !== 1 && <span className="mt-0.5 text-[11px] text-ios-label2">Budget month starts on day {data.budget.startDay}</span>}
         </div>
-        <GlassButton material="tinted" className="w-10 !px-0 bg-ios-panel text-white" aria-label="Next month" icon={<HugeiconsIcon icon={ArrowRight01Icon} />} disabled={offset >= 0} onClick={() => setOffset((o) => Math.min(0, o + 1))} />
+        <GlassButton material="tinted" className="w-10 !px-0 bg-ios-panel text-white" aria-label="Next month" icon={<HugeiconsIcon icon={ArrowRight01Icon} />} disabled={offset >= 0} onClick={() => {
+            setOffset((o) => Math.min(0, o + 1))
+            setWheel((n) => n + 1)
+          }} />
       </div>
+      <AnimatePresence initial={false}>
+        {picking && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={SPRING} className="overflow-hidden">
+            <Panel className="mb-3 flex flex-col items-center gap-2">
+              <p className="text-xs text-ios-label2">Each budget month is named after the month it mostly covers.</p>
+              {/* The kit's date wheel with its day reel hidden: month and year only. */}
+              <GlassDateReel
+                key={wheel}
+                mode="date"
+                intro={false}
+                locale="en-GB"
+                min="2000-01-01"
+                max={`${thisMonth}-28`}
+                aria-label="Budget month"
+                defaultValue={`${period.month}-01`}
+                onValueChange={(v: string | null) => v && jumpTo(v.slice(0, 7))}
+                className="[&_[data-reel=day]]:hidden"
+              />
+              {offset !== 0 && (
+                <GlassButton
+                  material="tinted"
+                  className="bg-ios-raised text-ios-blue"
+                  onClick={() => {
+                    setOffset(0)
+                    setWheel((n) => n + 1)
+                  }}
+                >
+                  This month
+                </GlassButton>
+              )}
+            </Panel>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start">
         <div className="grid min-w-0 grid-cols-1 gap-3">

@@ -62,6 +62,8 @@ export interface Period {
   /** "Dec 2026", or "25 Nov – 24 Dec" when the month does not start on the 1st */
   label: string
   short: string
+  /** YYYY-MM: the calendar month it is named after (mostly covers). */
+  month: string
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -88,8 +90,10 @@ export function periodFor(startDay: number, offset = 0, today = new Date()): Per
   // Which calendar month does it mostly cover?
   const named = start.getDate() > 15 ? next : start
   const name = `${MONTHS[named.getMonth()]} ${named.getFullYear()}`
-  const label = start.getDate() === 1 ? name : `${start.getDate()} ${MONTHS[start.getMonth()]} – ${end.getDate()} ${MONTHS[end.getMonth()]}`
-  return { start: iso(start), end: iso(end), label, short: MONTHS[named.getMonth()] }
+  // (A month starting on another day carries its year too, unless it is this year's.)
+  const year = named.getFullYear() === today.getFullYear() ? '' : ` ${end.getFullYear()}`
+  const label = start.getDate() === 1 ? name : `${start.getDate()} ${MONTHS[start.getMonth()]} – ${end.getDate()} ${MONTHS[end.getMonth()]}${year}`
+  return { start: iso(start), end: iso(end), label, short: MONTHS[named.getMonth()], month: iso(named).slice(0, 7) }
 }
 
 export const inPeriod = (t: Transaction, p: Period) => t.date >= p.start && t.date <= p.end
