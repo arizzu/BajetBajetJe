@@ -11,7 +11,7 @@ import { Switch } from '@/components/Toggle'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { PageHeader, Panel, PanelTitle, SPRING, SyncBadge } from '@/components/ui'
-import { nextSlot, periodFor, slotColor, type Category, type CategoryKind } from '@/lib/budget'
+import { nextSlot, periodFor, catColor, type Category, type CategoryKind } from '@/lib/budget'
 import { isoDate, money, prettyDate, prettyTime } from '@/lib/format'
 import { newId, useStore } from '@/lib/store'
 import { dayLabel } from '@/lib/format'
@@ -232,7 +232,7 @@ function CategoryList({ kind, title, onEdit, onAdd }: { kind: CategoryKind; titl
                   transition={SPRING}
                   className="flex w-full cursor-pointer items-center gap-3 rounded-xl py-2.5 text-left hover:bg-white/[0.03]"
                 >
-                  <span className="size-3 shrink-0 rounded-[4px]" style={{ background: slotColor(c.slot) }} />
+                  <span className="size-3 shrink-0 rounded-[4px]" style={{ background: catColor(c) }} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px]">{c.name}</span>
                     <span className="block text-xs text-ios-label2">

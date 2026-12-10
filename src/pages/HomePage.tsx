@@ -13,7 +13,7 @@ import { createDialogController } from '@/components/liquid-glass/glass-dialog'
 import { GlassDateReel } from '@/components/liquid-glass/glass-date-reel'
 import { PageHeader, Panel, PanelTitle, SPRING, SyncBadge } from '@/components/ui'
 import { ledgerBalance } from '@/lib/asb'
-import { moneyLeft, periodFor, slotColor, summary, totalsByCategory } from '@/lib/budget'
+import { moneyLeft, periodFor, catColor, summary, totalsByCategory } from '@/lib/budget'
 import { money, MYR_FORMAT, prettyDate, prettyTime } from '@/lib/format'
 import { useStore } from '@/lib/store'
 
@@ -48,7 +48,7 @@ export function HomePage() {
 
   const slices: Slice[] = totals
     .filter((t) => t.category.kind === 'expense' || (kind === 'all' && t.category.kind === 'saving'))
-    .map((t) => ({ id: t.category.id, name: t.category.name, color: slotColor(t.category.slot), value: t.total, limit: t.category.fixed || undefined }))
+    .map((t) => ({ id: t.category.id, name: t.category.name, color: catColor(t.category), value: t.total, limit: t.category.fixed || undefined }))
 
   // The six budget months up to the one shown.
   const trend: TrendPoint[] = useMemo(() => {
@@ -58,9 +58,9 @@ export function HomePage() {
       const t = totalsByCategory(entries, data.categories, data.budget.startDay, p)
       return {
         label: p.short,
-        expenses: t.filter((x) => x.category.kind === 'expense').map((x) => ({ id: x.category.id, color: slotColor(x.category.slot), value: x.total })),
+        expenses: t.filter((x) => x.category.kind === 'expense').map((x) => ({ id: x.category.id, color: catColor(x.category), value: x.total })),
         saved: t.filter((x) => x.category.kind === 'saving').reduce((s, x) => s + x.total, 0),
-        savedColor: saving ? slotColor(saving.slot) : '#0aac23',
+        savedColor: saving ? catColor(saving) : '#0aac23',
       }
     })
   }, [entries, data.categories, data.budget.startDay, offset])
@@ -218,7 +218,7 @@ export function HomePage() {
             <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ios-label2">
               {data.categories.filter((c) => c.kind !== 'income').map((c) => (
                 <span key={c.id} className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-sm" style={{ background: slotColor(c.slot) }} />
+                  <span className="size-2.5 rounded-sm" style={{ background: catColor(c) }} />
                   {c.name}
                 </span>
               ))}
@@ -238,7 +238,7 @@ export function HomePage() {
                     return (
                       <motion.li key={t.id} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={SPRING} className="overflow-hidden">
                         <div className="flex items-center gap-3 py-2.5">
-                          <span className="size-2.5 shrink-0 rounded-full" style={{ background: c ? slotColor(c.slot) : '#8e8e93' }} />
+                          <span className="size-2.5 shrink-0 rounded-full" style={{ background: c ? catColor(c) : '#8e8e93' }} />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[15px]">{t.note || c?.name || 'Unknown'}</p>
                             <p className="text-xs text-ios-label2">

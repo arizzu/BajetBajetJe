@@ -38,8 +38,9 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); opaci
 /* A dialog's fields: while a date or time picker is open they may get taller than the screen,
    so then (only then: glass draws past its fields and would make it scroll for nothing) they
    scroll and the buttons stay put. */
-.dialog-fields:has([data-picker-open]) {
-  max-height: calc(100dvh - 17rem);
+.dialog-fields:has([data-picker-open]),
+.dialog-fields[data-picker-open] {
+  max-height: calc(100dvh - var(--fields-room, 17rem));
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;

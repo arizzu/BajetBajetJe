@@ -19,6 +19,8 @@ export interface BudgetSettings {
   dateOrder: DateOrder
   /** Ids of hidden entries, comma-separated: shown greyed out in History, left out of every total. */
   hidden: string
+  /** Colours you picked for categories, "id:#rrggbb" comma-separated (kept here, so the sheet needs no new column). */
+  colors: string
 }
 
 export interface AppData {
@@ -54,7 +56,7 @@ interface Store {
 }
 
 const CACHE = 'bbj.data'
-const DEFAULT_BUDGET: BudgetSettings = { startDay: 1, clock24: true, dateOrder: 'dmy', hidden: '' }
+const DEFAULT_BUDGET: BudgetSettings = { startDay: 1, clock24: true, dateOrder: 'dmy', hidden: '', colors: '' }
 const EMPTY: AppData = { asbLedger: [], asbSettings: DEFAULT_ASB_SETTINGS, transactions: [], categories: DEFAULT_CATEGORIES, budget: DEFAULT_BUDGET }
 
 function readCache(): AppData {
@@ -317,8 +319,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   // Categories: shown at once; saved to the sheet once you stop typing (per category).
   const catTimers = useRef(new Map<string, number>())
+  const colorMap = useMemo(() => new Map(data.budget.colors.split(',').filter(Boolean).map((p) => [p.slice(0, p.lastIndexOf(':')), p.slice(p.lastIndexOf(':') + 1)] as const)), [data.budget.colors])
   const saveCategory = useCallback(
-    (c: Category) => {
+    (withColor: Category) => {
+      const { color, ...c } = withColor
+      if ((color || '') !== (colorMap.get(c.id) || '')) {
+        const next = new Map(colorMap)
+        if (color) next.set(c.id, color)
+        else next.delete(c.id)
+        const live = new Set([...data.categories.map((x) => x.id), c.id])
+        updateBudget({ colors: [...next].filter(([id]) => live.has(id)).map(([id, col]) => `${id}:${col}`).join(',') })
+      }
       setData((d) => {
         const exists = d.categories.some((x) => x.id === c.id)
         return { ...d, categories: exists ? d.categories.map((x) => (x.id === c.id ? c : x)) : [...d.categories, c] }
@@ -333,7 +344,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         }, 700),
       )
     },
-    [sheets, write],
+    [sheets, write, colorMap, data.categories, updateBudget],
   )
 
   const removeCategory = useCallback(
@@ -376,9 +387,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // Formatting helpers read these; set before this render reaches the pages.
   setDisplayPrefs(data.budget)
 
+  // Categories carry the colour you picked for them.
+  const shown = useMemo<AppData>(
+    () => (colorMap.size ? { ...data, categories: data.categories.map((c) => (colorMap.has(c.id) ? { ...c, color: colorMap.get(c.id) } : c)) } : data),
+    [data, colorMap],
+  )
   const value = useMemo<Store>(
-    () => ({ data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateTransaction, updateBudget, hiddenIds, setHidden, unhideAll, saveCategory, removeCategory, connect, disconnect, reload }),
-    [data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateTransaction, updateBudget, hiddenIds, setHidden, unhideAll, saveCategory, removeCategory, connect, disconnect, reload],
+    () => ({ data: shown, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateTransaction, updateBudget, hiddenIds, setHidden, unhideAll, saveCategory, removeCategory, connect, disconnect, reload }),
+    [shown, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateTransaction, updateBudget, hiddenIds, setHidden, unhideAll, saveCategory, removeCategory, connect, disconnect, reload],
   )
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

@@ -5,7 +5,7 @@ import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescripti
 import { Switch } from '@/components/Toggle'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { nowTime, slotColor, type Transaction } from '@/lib/budget'
+import { nowTime, catColor, type Transaction } from '@/lib/budget'
 import { isoDate, money, parseAmount } from '@/lib/format'
 import { useStore } from '@/lib/store'
 import { SPRING } from './ui'
@@ -76,11 +76,11 @@ export function AddTransactionDialog({ controller, entry, onDelete }: { controll
                     onClick={() => setCategoryId(c.id)}
                     whileTap={{ scale: 0.92 }}
                     initial={false}
-                    animate={{ scale: on ? 1.04 : 1, backgroundColor: on ? slotColor(c.slot) : 'rgba(255,255,255,0.08)' }}
+                    animate={{ scale: on ? 1.04 : 1, backgroundColor: on ? catColor(c) : 'rgba(255,255,255,0.08)' }}
                     transition={SPRING}
                     className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[14px] font-medium ${on ? 'text-white' : 'text-white/75'}`}
                   >
-                    {!on && <span className="size-2 rounded-full" style={{ background: slotColor(c.slot) }} />}
+                    {!on && <span className="size-2 rounded-full" style={{ background: catColor(c) }} />}
                     {c.name}
                   </motion.button>
                 )

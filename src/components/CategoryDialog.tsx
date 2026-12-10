@@ -1,13 +1,16 @@
-import { motion } from 'motion/react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Add01Icon } from '@hugeicons/core-free-icons'
+import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 
 import { GlassTabs } from '@/components/liquid-glass'
 import { Switch } from '@/components/Toggle'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
-import { periodFor, SLOT_COLORS, type Category, type CategoryKind } from '@/lib/budget'
+import { catColor, periodFor, SLOT_COLORS, type Category, type CategoryKind } from '@/lib/budget'
 import { dayLabel, parseAmount } from '@/lib/format'
 import { useStore } from '@/lib/store'
+import { ColorWheel } from './ColorWheel'
 import { SPRING } from './ui'
 
 /**
@@ -30,17 +33,21 @@ export function CategoryDialog({
   const [draft, setDraft] = useState<Category | null>(category)
   const [amountText, setAmountText] = useState('')
   const [dayText, setDayText] = useState('')
+  const [wheelOpen, setWheelOpen] = useState(false)
   // Set by the Delete button; acted on once this dialog has closed.
   const wantsDelete = useRef(false)
+  const wheelRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (category) {
       setDraft(category)
       setAmountText(category.fixed ? String(category.fixed) : '')
       setDayText(category.day ? String(category.day) : '')
+      setWheelOpen(false)
     }
   }, [category])
 
-  const taken = new Set(data.categories.filter((c) => c.id !== draft?.id).map((c) => c.slot))
+  // A slot is taken by another category that shows it (one with a colour of its own leaves it free).
+  const taken = new Set(data.categories.filter((c) => c.id !== draft?.id && !c.color).map((c) => c.slot))
   const set = (patch: Partial<Category>) => setDraft((d) => (d ? { ...d, ...patch } : d))
   const income = draft?.kind === 'income'
   const day = Math.min(31, Math.max(0, Math.round(Number(dayText) || 0))) || undefined
@@ -82,6 +89,8 @@ export function CategoryDialog({
               saveCategory({ ...draft, name, fixed, auto, autoSince, day: income ? day : undefined })
             }}
           >
+            {/* The fields scroll while the colour wheel makes them taller than the screen; the buttons stay. */}
+            <div className="dialog-fields -mx-2 -my-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 px-2 py-1" style={{ '--fields-room': isNew ? '19rem' : '23rem' } as React.CSSProperties} data-picker-open={wheelOpen ? '' : undefined}>
             <GlassInput aria-label="Name" required placeholder="Name, e.g. Phone bill" value={draft.name} onValueChange={(v: string) => set({ name: v })} material="tinted" className="w-full bg-ios-raised" clearLabel="Clear name" />
             <GlassTabs
               aria-label="Type"
@@ -131,7 +140,7 @@ export function CategoryDialog({
               <p className="mb-2 text-[13px] font-medium opacity-70">Colour</p>
               <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2.5">
                 {SLOT_COLORS.map((color, slot) => {
-                  const on = draft.slot === slot
+                  const on = !draft.color && draft.slot === slot
                   const used = taken.has(slot)
                   return (
                     <motion.button
@@ -141,7 +150,10 @@ export function CategoryDialog({
                       aria-checked={on}
                       aria-label={`Colour ${slot + 1}${used ? ', used by another category' : ''}`}
                       disabled={used}
-                      onClick={() => set({ slot })}
+                      onClick={() => {
+                        set({ slot, color: undefined })
+                        setWheelOpen(false)
+                      }}
                       whileTap={{ scale: 0.85 }}
                       animate={{ scale: on ? 1.15 : 1 }}
                       transition={SPRING}
@@ -152,7 +164,49 @@ export function CategoryDialog({
                     </motion.button>
                   )
                 })}
+                {/* Any colour: a + until you pick one, then that colour. */}
+                <motion.button
+                  type="button"
+                  role="radio"
+                  aria-checked={!!draft.color}
+                  aria-label={draft.color ? `Your colour ${draft.color}, change it` : 'Pick any colour'}
+                  aria-expanded={wheelOpen}
+                  onClick={() => {
+                    if (!draft.color) set({ color: catColor(draft) })
+                    setWheelOpen((o) => !o)
+                  }}
+                  whileTap={{ scale: 0.85 }}
+                  animate={{ scale: draft.color ? 1.15 : 1 }}
+                  transition={SPRING}
+                  className={`relative grid size-8 cursor-pointer place-items-center rounded-full ${draft.color ? '' : 'border-2 border-dashed border-white/35 text-white/70'}`}
+                  style={draft.color ? { background: draft.color } : { background: 'conic-gradient(from 0deg, rgba(255,0,0,.35), rgba(255,255,0,.35), rgba(0,255,0,.35), rgba(0,255,255,.35), rgba(0,0,255,.35), rgba(255,0,255,.35), rgba(255,0,0,.35))' }}
+                >
+                  {draft.color ? (
+                    <motion.span layoutId="swatch-ring" transition={SPRING} className="absolute -inset-1 rounded-full border-2 border-white" />
+                  ) : (
+                    <HugeiconsIcon icon={Add01Icon} className="size-4" />
+                  )}
+                </motion.button>
               </div>
+              <AnimatePresence initial={false}>
+                {wheelOpen && draft.color && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={SPRING}
+                    className="-mx-1 overflow-hidden px-1"
+                    onAnimationComplete={(def) => {
+                      if (typeof def === 'object' && !Array.isArray(def) && (def as { height?: unknown }).height === 'auto') wheelRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+                    }}
+                  >
+                    <div ref={wheelRef} className="pt-4">
+                      <ColorWheel value={draft.color} onChange={(color) => set({ color })} />
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
             </div>
 
             <GlassDialogFooter stack={!isNew}>

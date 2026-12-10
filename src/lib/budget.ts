@@ -13,6 +13,8 @@ export interface Category {
   fixed: number
   /** Colour slot 0–7. Stays with the category, so colours never repaint when others change. */
   slot: number
+  /** A colour of your own (#rrggbb), used instead of the slot's. */
+  color?: string
   /** Record `fixed` automatically on the first day of each budget month. */
   auto?: boolean
   /** YYYY-MM-DD: the first budget month auto-recording covers (never backfills earlier). */
@@ -38,6 +40,8 @@ export interface Transaction {
 export const SLOT_COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'] as const
 export const OTHER_COLOR = '#8e8e93'
 export const slotColor = (slot: number) => SLOT_COLORS[slot] ?? OTHER_COLOR
+/** A category's colour: its own if you picked one, else its slot's. */
+export const catColor = (c: Pick<Category, 'slot' | 'color'>) => c.color || slotColor(c.slot)
 
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'hostel', name: 'Hostel', kind: 'expense', fixed: 0, slot: 0 },

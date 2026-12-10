@@ -4,7 +4,7 @@
  * whole day or only between two times of day.
  */
 import type { LedgerEntry } from './asb'
-import { slotColor, type Category, type Transaction } from './budget'
+import { catColor, type Category, type Transaction } from './budget'
 
 export type ItemKind = 'expense' | 'saving' | 'income' | 'asb'
 
@@ -41,7 +41,7 @@ export function buildItems(transactions: Transaction[], categories: Category[], 
       subtitle: (c?.name ?? 'Deleted category') + (t.months && t.months > 1 ? ` · covers ${t.months} months` : ''),
       amount: t.amount,
       sign: c?.kind === 'income' ? '+' : '',
-      color: c ? slotColor(c.slot) : '#8e8e93',
+      color: c ? catColor(c) : '#8e8e93',
       hidden: hiddenIds.has(t.id),
     }
   })
