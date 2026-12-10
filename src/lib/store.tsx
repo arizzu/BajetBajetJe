@@ -17,6 +17,8 @@ export interface BudgetSettings {
   clock24: boolean
   /** Order of day, month and year when showing dates. */
   dateOrder: DateOrder
+  /** Ids of hidden entries, comma-separated: shown greyed out in History, left out of every total. */
+  hidden: string
 }
 
 export interface AppData {
@@ -40,6 +42,10 @@ interface Store {
   removeTransaction: (id: string) => Promise<void>
   updateTransaction: (t: Transaction) => Promise<void>
   updateBudget: (patch: Partial<BudgetSettings>) => void
+  /** Hidden entries (see BudgetSettings.hidden). */
+  hiddenIds: Set<string>
+  setHidden: (id: string, hidden: boolean) => void
+  unhideAll: () => void
   saveCategory: (c: Category) => void
   removeCategory: (id: string) => Promise<void>
   connect: (cfg: SheetsConfig) => Promise<void>
@@ -48,7 +54,7 @@ interface Store {
 }
 
 const CACHE = 'bbj.data'
-const DEFAULT_BUDGET: BudgetSettings = { startDay: 1, clock24: true, dateOrder: 'dmy' }
+const DEFAULT_BUDGET: BudgetSettings = { startDay: 1, clock24: true, dateOrder: 'dmy', hidden: '' }
 const EMPTY: AppData = { asbLedger: [], asbSettings: DEFAULT_ASB_SETTINGS, transactions: [], categories: DEFAULT_CATEGORIES, budget: DEFAULT_BUDGET }
 
 function readCache(): AppData {
@@ -295,6 +301,20 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [queueSettings],
   )
 
+  const hiddenIds = useMemo(() => new Set(data.budget.hidden.split(',').filter(Boolean)), [data.budget.hidden])
+  const setHidden = useCallback(
+    (id: string, hide: boolean) => {
+      const next = new Set(hiddenIds)
+      if (hide) next.add(id)
+      else next.delete(id)
+      // Ids of entries since deleted are dropped on the way.
+      const live = new Set(data.transactions.map((t) => t.id))
+      updateBudget({ hidden: [...next].filter((x) => live.has(x)).join(',') })
+    },
+    [hiddenIds, data.transactions, updateBudget],
+  )
+  const unhideAll = useCallback(() => updateBudget({ hidden: '' }), [updateBudget])
+
   // Categories: shown at once; saved to the sheet once you stop typing (per category).
   const catTimers = useRef(new Map<string, number>())
   const saveCategory = useCallback(
@@ -357,8 +377,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   setDisplayPrefs(data.budget)
 
   const value = useMemo<Store>(
-    () => ({ data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateTransaction, updateBudget, saveCategory, removeCategory, connect, disconnect, reload }),
-    [data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateTransaction, updateBudget, saveCategory, removeCategory, connect, disconnect, reload],
+    () => ({ data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateTransaction, updateBudget, hiddenIds, setHidden, unhideAll, saveCategory, removeCategory, connect, disconnect, reload }),
+    [data, status, sheets, addAsbEntry, removeAsbEntry, updateAsbSettings, addTransaction, removeTransaction, updateTransaction, updateBudget, hiddenIds, setHidden, unhideAll, saveCategory, removeCategory, connect, disconnect, reload],
   )
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

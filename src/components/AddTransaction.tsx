@@ -2,6 +2,7 @@ import { motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle, type GlassDialogProps } from '@/components/liquid-glass/glass-dialog'
+import { Switch } from '@/components/Toggle'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { nowTime, slotColor, type Transaction } from '@/lib/budget'
@@ -14,10 +15,11 @@ type Controller = NonNullable<Extract<GlassDialogProps, { alert?: false }>['cont
 
 /**
  * Add an expense, a saving or income: pick a category, type the amount, done. Date and time default to now.
- * Given an `entry`, it edits that one instead (same id, so an automatic monthly entry stays the one for its month).
+ * Given an `entry`, it edits that one instead (same id, so an automatic monthly entry stays the one for its month),
+ * and offers to hide it from the totals or to delete it (`onDelete` asks first).
  */
-export function AddTransactionDialog({ controller, entry }: { controller: Controller; entry?: Transaction | null }) {
-  const { data, addTransaction, updateTransaction } = useStore()
+export function AddTransactionDialog({ controller, entry, onDelete }: { controller: Controller; entry?: Transaction | null; onDelete?: (entry: Transaction) => void }) {
+  const { data, addTransaction, updateTransaction, hiddenIds, setHidden } = useStore()
   const [categoryId, setCategoryId] = useState(data.categories[0]?.id ?? '')
   useEffect(() => {
     if (entry) setCategoryId(entry.categoryId)
@@ -25,6 +27,11 @@ export function AddTransactionDialog({ controller, entry }: { controller: Contro
   // Fresh date and time each time it opens (the form remounts with this key).
   const [opened, setOpened] = useState(0)
   const category = data.categories.find((c) => c.id === categoryId) ?? data.categories[0]
+  // Hidden from the totals: set with Save, like everything else here.
+  const [hide, setHide] = useState(false)
+  useEffect(() => {
+    setHide(!!entry && hiddenIds.has(entry.id))
+  }, [entry, opened]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <GlassDialog controller={controller} onOpenChange={(open: boolean) => open && setOpened((n) => n + 1)}>
@@ -48,7 +55,10 @@ export function AddTransactionDialog({ controller, entry }: { controller: Contro
               time: String(f.get('time')) || nowTime(),
               note: String(f.get('note') || '').trim() || undefined,
             }
-            if (entry) void updateTransaction({ ...fields, id: entry.id }).then(() => toast.success(`${category.name}: saved as ${money(amount)}`))
+            if (entry) {
+              if (hide !== hiddenIds.has(entry.id)) setHidden(entry.id, hide)
+              void updateTransaction({ ...fields, id: entry.id }).then(() => toast.success(`${category.name}: saved as ${money(amount)}${hide ? ', hidden' : ''}`))
+            }
             else void addTransaction(fields).then(() => toast.success(`${category.name}: ${money(amount)} added`))
           }}
         >
@@ -76,7 +86,7 @@ export function AddTransactionDialog({ controller, entry }: { controller: Contro
                 )
               })}
             </div>
-            <GlassInput name="amount" aria-label="Amount" required inputMode="decimal" pattern="[0-9.,]+" placeholder="Amount" defaultValue={entry ? String(entry.amount) : undefined} start={<span className="opacity-60">RM</span>} className="w-full" clearLabel="Clear amount" />
+            <GlassInput name="amount" aria-label="Amount" required inputMode="decimal" pattern="[0-9.,]+" placeholder="Amount" defaultValue={entry ? String(entry.amount) : undefined} start={<span className="opacity-60">RM</span>} material="tinted" className="w-full bg-ios-raised" clearLabel="Clear amount" />
             <WhenFields defaultDate={entry?.date ?? isoDate()} defaultTime={entry?.time ?? nowTime()} />
             {category && (
               <GlassInput
@@ -88,11 +98,21 @@ export function AddTransactionDialog({ controller, entry }: { controller: Contro
                 defaultValue={entry?.months ? String(entry.months) : undefined}
                 start={<span className="opacity-60">Covers</span>}
                 end={<span className="opacity-60">months</span>}
-                className="w-full"
+                material="tinted" className="w-full bg-ios-raised"
                 clearLabel="Clear months"
               />
             )}
-            <GlassInput name="note" aria-label="Note" placeholder="Note (optional)" defaultValue={entry?.note} className="w-full" clearLabel="Clear note" />
+            <GlassInput name="note" aria-label="Note" placeholder="Note (optional)" defaultValue={entry?.note} material="tinted" className="w-full bg-ios-raised" clearLabel="Clear note" />
+            {entry && (
+              <>
+                <div className="rounded-2xl bg-ios-raised px-4 py-3 [&>div]:w-full [&>div]:justify-between">
+                  <Switch label="Hide" description="Greyed out in History and left out of every total" checked={hide} onChange={(on: boolean) => setHide(on)} labelSide="left" color="#30d158" />
+                </div>
+                <GlassDialogClose variant="destructive" className="w-full" onClick={() => onDelete?.(entry)}>
+                  Delete entry
+                </GlassDialogClose>
+              </>
+            )}
           </div>
           <GlassDialogFooter>
             <GlassDialogClose>Cancel</GlassDialogClose>

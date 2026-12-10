@@ -2,7 +2,7 @@ import { motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 
 import { GlassTabs } from '@/components/liquid-glass'
-import { Switch } from '@/components/liquid-glass/controls/Switch'
+import { Switch } from '@/components/Toggle'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { periodFor, SLOT_COLORS, type Category, type CategoryKind } from '@/lib/budget'
@@ -82,7 +82,7 @@ export function CategoryDialog({
               saveCategory({ ...draft, name, fixed, auto, autoSince, day: income ? day : undefined })
             }}
           >
-            <GlassInput aria-label="Name" required placeholder="Name, e.g. Phone bill" value={draft.name} onValueChange={(v: string) => set({ name: v })} className="w-full" clearLabel="Clear name" />
+            <GlassInput aria-label="Name" required placeholder="Name, e.g. Phone bill" value={draft.name} onValueChange={(v: string) => set({ name: v })} material="tinted" className="w-full bg-ios-raised" clearLabel="Clear name" />
             <GlassTabs
               aria-label="Type"
               value={draft.kind}
@@ -100,7 +100,7 @@ export function CategoryDialog({
               start={<span className="opacity-60">RM</span>}
               value={amountText}
               onValueChange={(v: string) => setAmountText(v.replace(/[^0-9.]/g, ''))}
-              className="w-full"
+              material="tinted" className="w-full bg-ios-raised"
               clearLabel="Clear amount"
             />
             {income && (
@@ -111,7 +111,7 @@ export function CategoryDialog({
                 start={<span className="opacity-60">Day</span>}
                 value={dayText}
                 onValueChange={(v: string) => setDayText(v.replace(/[^0-9]/g, '').slice(0, 2))}
-                className="w-full"
+                material="tinted" className="w-full bg-ios-raised"
                 clearLabel="Clear day"
               />
             )}

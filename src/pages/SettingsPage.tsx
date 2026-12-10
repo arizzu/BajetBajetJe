@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { CategoryDialog } from '@/components/CategoryDialog'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupText, GlassTabs } from '@/components/liquid-glass'
 import { createConfirm, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { Switch } from '@/components/Toggle'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { PageHeader, Panel, PanelTitle, SPRING, SyncBadge } from '@/components/ui'
@@ -14,6 +15,7 @@ import { nextSlot, periodFor, slotColor, type Category, type CategoryKind } from
 import { isoDate, money, prettyDate, prettyTime } from '@/lib/format'
 import { newId, useStore } from '@/lib/store'
 import { dayLabel } from '@/lib/format'
+import { liteGlassOn, setLiteGlass } from '@/lib/liteGlass'
 import scriptSource from '../../apps-script/Code.gs?raw'
 
 export function SettingsPage() {
@@ -46,6 +48,7 @@ export function SettingsPage() {
         </div>
         <div className="grid min-w-0 grid-cols-1 gap-3">
           <DisplayPrefs />
+          <HiddenEntries />
           <SheetsConnection />
         </div>
       </div>
@@ -122,7 +125,46 @@ function DisplayPrefs() {
           </div>
         </div>
       </div>
-      <p className="mt-3 text-xs text-ios-label2">Date and time pickers follow your device's own settings.</p>
+      {/* Lite glass: per device, and the app reloads to apply it. */}
+      <div className="mt-4 border-t border-white/8 pt-4 [&>div]:w-full [&>div]:justify-between">
+        <Switch
+          label="Lite glass"
+          description="Flat glass instead of the bending effect: smoother on slower phones. On by default on Android. Only this device; the app reloads."
+          checked={liteGlassOn()}
+          onChange={(on: boolean) => setLiteGlass(on)}
+          labelSide="left"
+          color="#30d158"
+        />
+      </div>
+    </Panel>
+  )
+}
+
+/** Entries hidden from History's totals and Home: how many, and a way to bring them all back. */
+function HiddenEntries() {
+  const { data, hiddenIds, unhideAll } = useStore()
+  const count = data.transactions.filter((t) => hiddenIds.has(t.id)).length
+  return (
+    <Panel>
+      <PanelTitle>Hidden entries</PanelTitle>
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 text-[15px]">
+          <NumberFlow value={count} /> {count === 1 ? 'entry' : 'entries'} hidden
+        </p>
+        <GlassButton
+          size="sm"
+          material="tinted"
+          className="bg-ios-raised text-ios-blue"
+          disabled={count === 0}
+          onClick={() => {
+            unhideAll()
+            toast(`${count} ${count === 1 ? 'entry' : 'entries'} back in your totals`)
+          }}
+        >
+          Unhide all
+        </GlassButton>
+      </div>
+      <p className="mt-3 text-xs text-ios-label2">Hide an entry from its pencil in History. It stays there, greyed out, but no total or chart counts it.</p>
     </Panel>
   )
 }

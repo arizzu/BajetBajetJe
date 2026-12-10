@@ -47,7 +47,8 @@ export function WhenFields({ defaultDate, defaultTime, withTime = true }: { defa
           <HugeiconsIcon icon={icon} className="size-[18px]" />
         </button>
       }
-      className={`w-full cursor-pointer [&_input]:cursor-pointer ${open === which ? 'ring-1 ring-ios-blue/60' : ''}`}
+      material="tinted"
+      className={`w-full cursor-pointer bg-ios-raised [&_input]:cursor-pointer ${open === which ? 'ring-1 ring-ios-blue/60' : ''}`}
     />
   )
 

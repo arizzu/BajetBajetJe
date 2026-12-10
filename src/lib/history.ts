@@ -21,11 +21,13 @@ export interface HistoryItem {
   /** Money in (+) or out (−) of your pocket is not the point here: sign is for display only. */
   sign: '+' | '−' | ''
   color: string
+  /** Hidden: shown greyed out, left out of every total. */
+  hidden: boolean
 }
 
 const ASB_LABEL = { deposit: 'ASB deposit', withdrawal: 'ASB withdrawal', dividend: 'ASB dividend' } as const
 
-export function buildItems(transactions: Transaction[], categories: Category[], ledger: LedgerEntry[]): HistoryItem[] {
+export function buildItems(transactions: Transaction[], categories: Category[], ledger: LedgerEntry[], hiddenIds: Set<string> = new Set()): HistoryItem[] {
   const cats = new Map(categories.map((c) => [c.id, c]))
   const items: HistoryItem[] = transactions.map((t) => {
     const c = cats.get(t.categoryId)
@@ -40,6 +42,7 @@ export function buildItems(transactions: Transaction[], categories: Category[], 
       amount: t.amount,
       sign: c?.kind === 'income' ? '+' : '',
       color: c ? slotColor(c.slot) : '#8e8e93',
+      hidden: hiddenIds.has(t.id),
     }
   })
   for (const e of ledger) {
@@ -54,6 +57,7 @@ export function buildItems(transactions: Transaction[], categories: Category[], 
       amount: e.amount,
       sign: e.type === 'withdrawal' ? '−' : '+',
       color: '#338ced',
+      hidden: false,
     })
   }
   // Newest first; within a day, later times first, date-only entries last.
@@ -104,6 +108,7 @@ export function totalsOf(items: HistoryItem[]) {
   let asb = 0
   let income = 0
   for (const it of items) {
+    if (it.hidden) continue
     if (it.kind === 'expense') spent += it.amount
     else if (it.kind === 'saving') saved += it.amount
     else if (it.kind === 'income') income += it.amount
@@ -122,7 +127,7 @@ export function groupByDay(items: HistoryItem[]) {
       groups.push(g)
     }
     g.items.push(it)
-    if (it.kind === 'expense') g.spent += it.amount
+    if (it.kind === 'expense' && !it.hidden) g.spent += it.amount
   }
   return groups
 }

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AddTransactionDialog } from '@/components/AddTransaction'
 import { Calendar } from '@/components/Calendar'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { Switch } from '@/components/liquid-glass/controls/Switch'
+import { Switch } from '@/components/Toggle'
 import { createConfirm, createDialogController, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
@@ -47,7 +47,7 @@ function describe(f: HistoryFilter) {
 }
 
 export function HistoryPage() {
-  const { data, removeTransaction, removeAsbEntry } = useStore()
+  const { data, removeTransaction, removeAsbEntry, hiddenIds } = useStore()
   const [filter, setFilter] = useState<HistoryFilter>({ mode: 'all', from: null, to: null, wholeDay: true, timeFrom: '00:00', timeTo: '23:59', kinds: ['expense', 'saving', 'income', 'asb'] })
   const [shown, setShown] = useState(PAGE)
   const [addDialog] = useState(() => createDialogController())
@@ -59,7 +59,7 @@ export function HistoryPage() {
   // A new filter starts again from the first ten.
   useEffect(() => setShown(PAGE), [filter])
 
-  const all = useMemo(() => buildItems(data.transactions, data.categories, data.asbLedger), [data.transactions, data.categories, data.asbLedger])
+  const all = useMemo(() => buildItems(data.transactions, data.categories, data.asbLedger, hiddenIds), [data.transactions, data.categories, data.asbLedger, hiddenIds])
   const marked = useMemo(() => new Set(all.map((i) => i.date)), [all])
   const matches = useMemo(() => applyFilter(all, filter), [all, filter])
   const totals = totalsOf(matches)
@@ -72,7 +72,7 @@ export function HistoryPage() {
     else set({ mode })
   }
 
-  const remove = async (it: HistoryItem) => {
+  const remove = async (it: { id: string; source: HistoryItem['source'] }) => {
     if (!(await confirm())) return
     await (it.source === 'asb' ? removeAsbEntry(it.id) : removeTransaction(it.id))
     toast('Deleted')
@@ -215,15 +215,17 @@ export function HistoryPage() {
                             className="overflow-hidden"
                           >
                             <div className="group flex items-center gap-3 py-2">
-                              <span className="size-2.5 shrink-0 rounded-full" style={{ background: it.color }} />
-                              <div className="min-w-0 flex-1">
+                              {/* A hidden entry is greyed out (its pencil stays clear, to bring it back). */}
+                              <span className={`size-2.5 shrink-0 rounded-full transition-opacity ${it.hidden ? 'opacity-35' : ''}`} style={{ background: it.color }} />
+                              <div className={`min-w-0 flex-1 transition-opacity ${it.hidden ? 'opacity-45' : ''}`}>
                                 <p className="truncate text-[15px]">{it.title}</p>
                                 <p className="truncate text-xs text-ios-label2">
+                                  {it.hidden && 'Hidden · '}
                                   {it.subtitle}
                                   {it.time && ` · ${prettyTime(it.time)}`}
                                 </p>
                               </div>
-                              <span className={`text-[15px] font-semibold tnum ${it.kind === 'saving' ? 'text-ios-green' : it.kind === 'income' ? 'text-[#64d2ff]' : it.kind === 'asb' ? 'text-series-1' : ''}`}>
+                              <span className={`text-[15px] font-semibold tnum transition-opacity ${it.hidden ? 'line-through opacity-45' : ''} ${it.kind === 'saving' ? 'text-ios-green' : it.kind === 'income' ? 'text-[#64d2ff]' : it.kind === 'asb' ? 'text-series-1' : ''}`}>
                                 {it.sign}
                                 {money(it.amount)}
                               </span>
@@ -237,14 +239,17 @@ export function HistoryPage() {
                                   <HugeiconsIcon icon={PencilEdit02Icon} className="size-4" />
                                 </button>
                               )}
-                              <button
-                                type="button"
-                                aria-label={`Delete ${it.title}, ${money(it.amount)}`}
-                                onClick={() => void remove(it)}
-                                className="grid size-8 cursor-pointer place-items-center rounded-full text-ios-label2 transition-colors hover:bg-white/8 hover:text-ios-red"
-                              >
-                                <HugeiconsIcon icon={Delete02Icon} className="size-4" />
-                              </button>
+                              {/* Entries have Delete in their edit dialog; ASB entries have none, so theirs stays here. */}
+                              {it.source === 'asb' && (
+                                <button
+                                  type="button"
+                                  aria-label={`Delete ${it.title}, ${money(it.amount)}`}
+                                  onClick={() => void remove(it)}
+                                  className="grid size-8 cursor-pointer place-items-center rounded-full text-ios-label2 transition-colors hover:bg-white/8 hover:text-ios-red"
+                                >
+                                  <HugeiconsIcon icon={Delete02Icon} className="size-4" />
+                                </button>
+                              )}
                             </div>
                           </motion.li>
                         ))}
@@ -272,7 +277,7 @@ export function HistoryPage() {
       </div>
 
       <AddTransactionDialog controller={addDialog} />
-      <AddTransactionDialog controller={editDialog} entry={editing} />
+      <AddTransactionDialog controller={editDialog} entry={editing} onDelete={(t) => void remove({ id: t.id, source: 'transaction' })} />
       <GlassDialog alert controller={confirm.controller}>
         <GlassDialogContent>
           <GlassDialogTitle>Delete this entry?</GlassDialogTitle>

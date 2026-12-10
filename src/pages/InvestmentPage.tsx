@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { Switch } from '@/components/liquid-glass/controls/Switch'
+import { Switch } from '@/components/Toggle'
 import {
   createConfirm,
   createDialogController,
@@ -333,9 +333,9 @@ function Ledger({ entries }: { entries: LedgerEntry[] }) {
                 onValueChange={(v: string) => setType(v as LedgerType)}
                 options={(Object.keys(TYPE_META) as LedgerType[]).map((t) => ({ value: t, label: TYPE_META[t].label }))}
               />
-              <GlassInput name="amount" aria-label="Amount" required inputMode="decimal" pattern="[0-9.,]+" placeholder="Amount" start={<span className="opacity-60">RM</span>} className="w-full" clearLabel="Clear amount" />
+              <GlassInput name="amount" aria-label="Amount" required inputMode="decimal" pattern="[0-9.,]+" placeholder="Amount" start={<span className="opacity-60">RM</span>} material="tinted" className="w-full bg-ios-raised" clearLabel="Clear amount" />
               <WhenFields defaultDate={isoDate()} withTime={false} />
-              <GlassInput name="note" aria-label="Note" placeholder="Note (optional)" className="w-full" clearLabel="Clear note" />
+              <GlassInput name="note" aria-label="Note" placeholder="Note (optional)" material="tinted" className="w-full bg-ios-raised" clearLabel="Clear note" />
             </div>
             <GlassDialogFooter>
               <GlassDialogClose>Cancel</GlassDialogClose>

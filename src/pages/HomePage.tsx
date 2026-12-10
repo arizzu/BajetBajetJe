@@ -19,7 +19,7 @@ type View = 'pie' | 'bars'
 type Kind = 'expense' | 'all'
 
 export function HomePage() {
-  const { data } = useStore()
+  const { data, hiddenIds } = useStore()
   const [offset, setOffset] = useState(0)
   const [view, setView] = useState<View>('pie')
   const [kind, setKind] = useState<Kind>('expense')
@@ -28,6 +28,8 @@ export function HomePage() {
   const [picking, setPicking] = useState(false)
   const [wheel, setWheel] = useState(0)
 
+  // Hidden entries count nowhere on Home.
+  const entries = useMemo(() => data.transactions.filter((t) => !hiddenIds.has(t.id)), [data.transactions, hiddenIds])
   const period = useMemo(() => periodFor(data.budget.startDay, offset), [data.budget.startDay, offset])
   const thisMonth = periodFor(data.budget.startDay, 0).month
   // A budget month picked on the wheel by the calendar month it is named after: never one still to come.
@@ -35,9 +37,9 @@ export function HomePage() {
     const diff = (Number(ym.slice(0, 4)) - Number(thisMonth.slice(0, 4))) * 12 + Number(ym.slice(5, 7)) - Number(thisMonth.slice(5, 7))
     setOffset(Math.min(0, diff))
   }
-  const totals = useMemo(() => totalsByCategory(data.transactions, data.categories, data.budget.startDay, period), [data.transactions, data.categories, data.budget.startDay, period])
+  const totals = useMemo(() => totalsByCategory(entries, data.categories, data.budget.startDay, period), [entries, data.categories, data.budget.startDay, period])
   const sum = summary(totals)
-  const left = moneyLeft(data.transactions, data.categories, data.budget.startDay, period, sum.spent, sum.saved)
+  const left = moneyLeft(entries, data.categories, data.budget.startDay, period, sum.spent, sum.saved)
   // How far through the budget month today is (shown for the current month only).
   const elapsed = offset === 0 ? (Date.now() - new Date(`${period.start}T00:00:00`).getTime()) / (new Date(`${period.end}T24:00:00`).getTime() - new Date(`${period.start}T00:00:00`).getTime()) : null
 
@@ -50,7 +52,7 @@ export function HomePage() {
     const saving = data.categories.find((c) => c.kind === 'saving')
     return Array.from({ length: 6 }, (_, i) => {
       const p = periodFor(data.budget.startDay, offset - 5 + i)
-      const t = totalsByCategory(data.transactions, data.categories, data.budget.startDay, p)
+      const t = totalsByCategory(entries, data.categories, data.budget.startDay, p)
       return {
         label: p.short,
         expenses: t.filter((x) => x.category.kind === 'expense').map((x) => ({ id: x.category.id, color: slotColor(x.category.slot), value: x.total })),
@@ -58,15 +60,15 @@ export function HomePage() {
         savedColor: saving ? slotColor(saving.slot) : '#0aac23',
       }
     })
-  }, [data.transactions, data.categories, data.budget.startDay, offset])
+  }, [entries, data.categories, data.budget.startDay, offset])
 
   const recent = useMemo(
     () =>
-      data.transactions
+      entries
         .filter((t) => t.date >= period.start && t.date <= period.end)
         .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))
         .slice(0, 5),
-    [data.transactions, period],
+    [entries, period],
   )
   const catById = new Map(data.categories.map((c) => [c.id, c]))
 
