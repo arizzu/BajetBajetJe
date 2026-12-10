@@ -107,9 +107,13 @@ export function SliceList({ slices, onHover }: { slices: Slice[]; onHover?: (id:
 
 // ── Bars (a meter list) ─────────────────────────────────────────────────────
 
-/** One row per category: name, bar and figure. With a monthly amount set, the bar runs against it. */
+/**
+ * One row per category: name, bar and figure. With a monthly amount set, the bar is how much of
+ * it is used (full, and red, once over); without one, it is relative to the biggest figure.
+ */
 export function CategoryBars({ slices }: { slices: Slice[] }) {
-  const scaleMax = Math.max(1, ...slices.map((s) => Math.max(s.value, s.limit || 0)))
+  const scaleMax = Math.max(1, ...slices.map((s) => s.value))
+  const share = (s: Slice) => (s.limit ? Math.min(1, s.value / s.limit) : s.value / scaleMax)
   return (
     <ul className="grid gap-3.5">
       {slices.map((s) => {
@@ -127,14 +131,10 @@ export function CategoryBars({ slices }: { slices: Slice[] }) {
               </span>
             </div>
             <div className="relative h-2.5 rounded-full bg-white/8">
-              {!!s.limit && (
-                <span className="absolute inset-y-0 left-0 rounded-full bg-white/10" style={{ width: `${(s.limit / scaleMax) * 100}%` }} />
-              )}
               <motion.span
                 className="absolute inset-y-0 left-0 rounded-full"
-                style={{ background: s.color }}
                 initial={false}
-                animate={{ width: `${Math.max(s.value > 0 ? 1.5 : 0, (s.value / scaleMax) * 100)}%` }}
+                animate={{ width: `${Math.max(s.value > 0 ? 1.5 : 0, share(s) * 100)}%`, backgroundColor: over ? '#ff453a' : s.color }}
                 transition={SPRING}
               />
             </div>
