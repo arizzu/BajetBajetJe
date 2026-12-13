@@ -54,3 +54,17 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); opaci
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
+
+/* Firefox on Android (see liteGlass.ts): no backdrop blur, so glass surfaces go nearly solid. */
+html.no-backdrop *,
+html.no-backdrop *::before,
+html.no-backdrop *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.no-backdrop [class*='bg-[#282828]'] {
+  background-color: rgb(40 40 40 / 0.96) !important;
+}
+html.no-backdrop [class*='bg-neutral-900/70'] {
+  background-color: rgb(23 23 23 / 0.95) !important;
+}

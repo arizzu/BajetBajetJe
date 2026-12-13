@@ -32,3 +32,12 @@ if (typeof window !== 'undefined' && liteGlassOn()) {
     return (getContext as (this: HTMLCanvasElement, type: string, ...rest: unknown[]) => RenderingContext | null).call(this, type, ...rest)
   } as typeof getContext
 }
+
+/**
+ * Firefox on Android draws CSS backdrop blur badly on anything that moves (ghost copies left
+ * behind: the tab bar, sliding tab highlights). There, the app goes without it: index.css turns
+ * the blur off under `html.no-backdrop` and makes the glass surfaces nearly solid instead.
+ */
+if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent) && /Firefox\//.test(navigator.userAgent)) {
+  document.documentElement.classList.add('no-backdrop')
+}
