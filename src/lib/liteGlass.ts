@@ -9,7 +9,15 @@
  */
 const KEY = 'bbj.liteGlass'
 
+/**
+ * Firefox on Android draws the full glass wrongly: the picture of the page the glass bends comes
+ * out misplaced (half-drawn buttons, smears, stray copies of other parts of the page). There,
+ * Lite glass is always on, whatever was saved.
+ */
+export const firefoxAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent) && /Firefox\//.test(navigator.userAgent)
+
 export function liteGlassOn(): boolean {
+  if (firefoxAndroid) return true
   try {
     const saved = localStorage.getItem(KEY)
     if (saved !== null) return saved === '1'
@@ -38,6 +46,6 @@ if (typeof window !== 'undefined' && liteGlassOn()) {
  * behind: the tab bar, sliding tab highlights). There, the app goes without it: index.css turns
  * the blur off under `html.no-backdrop` and makes the glass surfaces nearly solid instead.
  */
-if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent) && /Firefox\//.test(navigator.userAgent)) {
+if (firefoxAndroid) {
   document.documentElement.classList.add('no-backdrop')
 }

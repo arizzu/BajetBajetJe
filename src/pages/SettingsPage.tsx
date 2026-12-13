@@ -15,7 +15,7 @@ import { nextSlot, periodFor, catColor, type Category, type CategoryKind } from 
 import { isoDate, money, prettyDate, prettyTime } from '@/lib/format'
 import { newId, useStore } from '@/lib/store'
 import { dayLabel } from '@/lib/format'
-import { liteGlassOn, setLiteGlass } from '@/lib/liteGlass'
+import { firefoxAndroid, liteGlassOn, setLiteGlass } from '@/lib/liteGlass'
 import scriptSource from '../../apps-script/Code.gs?raw'
 
 export function SettingsPage() {
@@ -129,8 +129,13 @@ function DisplayPrefs() {
       <div className="mt-4 border-t border-white/8 pt-4 [&>div]:w-full [&>div]:justify-between">
         <Switch
           label="Lite glass"
-          description="Flat glass instead of the bending effect: smoother on slower phones. On by default on Android. Only this device; the app reloads."
+          description={
+            firefoxAndroid
+              ? 'Always on in Firefox for Android, which cannot draw the bending glass properly.'
+              : 'Flat glass instead of the bending effect: smoother on slower phones. On by default on Android. Only this device; the app reloads.'
+          }
           checked={liteGlassOn()}
+          disabled={firefoxAndroid}
           onChange={(on: boolean) => setLiteGlass(on)}
           labelSide="left"
           color="#30d158"
