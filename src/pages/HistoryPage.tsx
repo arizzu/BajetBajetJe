@@ -1,6 +1,6 @@
 import NumberFlow from '@number-flow/react'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Add01Icon, Delete02Icon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowDown01Icon, Delete02Icon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -53,6 +53,7 @@ export function HistoryPage() {
   // Filter and how many are shown are kept when you visit another page and come back (until a refresh).
   const [filter, setFilter] = useKept<HistoryFilter>('history.filter', { mode: 'all', from: null, to: null, wholeDay: true, timeFrom: '00:00', timeTo: '23:59', kinds: ['expense', 'saving', 'income', 'asb'], catsOff: [] })
   const [shown, setShown] = useKept('history.shown', PAGE)
+  const [catsOpen, setCatsOpen] = useKept('history.catsOpen', false)
   const [addDialog] = useState(() => createDialogController())
   const [editDialog] = useState(() => createDialogController())
   const [editing, setEditing] = useState<Transaction | null>(null)
@@ -68,6 +69,7 @@ export function HistoryPage() {
   const catsOff = filter.catsOff ?? []
   // Categories of the kinds switched on, in your own order.
   const cats = data.categories.filter((c) => filter.kinds.includes(c.kind))
+  const offCount = cats.filter((c) => catsOff.includes(c.id)).length
   const all = useMemo(() => buildItems(data.transactions, data.categories, data.asbLedger, hiddenIds), [data.transactions, data.categories, data.asbLedger, hiddenIds])
   const marked = useMemo(() => new Set(all.map((i) => i.date)), [all])
   const matches = useMemo(() => applyFilter(all, filter), [all, filter])
@@ -164,22 +166,34 @@ export function HistoryPage() {
           {/* Each category of the kinds shown */}
           {cats.length > 0 && (
             <div className="mt-4 border-t border-white/8 pt-4">
-              <div className="mb-2 flex h-6 items-center justify-between px-1">
-                <span className="text-xs font-medium text-ios-label2">Categories</span>
+              <div className="flex h-6 items-center justify-between px-1">
+                <button type="button" aria-expanded={catsOpen} onClick={() => setCatsOpen((o) => !o)} className="flex cursor-pointer items-center gap-1 text-xs font-medium text-ios-label2">
+                  Categories
+                  {offCount > 0 && <span className="opacity-70">· {offCount} hidden</span>}
+                  <motion.span initial={false} animate={{ rotate: catsOpen ? 180 : 0 }} transition={SPRING} className="flex">
+                    <HugeiconsIcon icon={ArrowDown01Icon} className="size-3.5" />
+                  </motion.span>
+                </button>
                 <AnimatePresence initial={false}>
-                  {catsOff.some((id) => cats.some((c) => c.id === id)) && (
+                  {offCount > 0 && (
                     <motion.button key="all" type="button" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={SPRING} onClick={() => set({ catsOff: [] })} className="cursor-pointer text-xs font-medium text-ios-blue">
                       Show all
                     </motion.button>
                   )}
                 </AnimatePresence>
               </div>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Categories">
-                {cats.map((c) => {
-                  const on = !catsOff.includes(c.id)
-                  return <FilterChip key={c.id} on={on} label={c.name} color={catColor(c)} onClick={() => set({ catsOff: on ? [...catsOff, c.id] : catsOff.filter((id) => id !== c.id) })} />
-                })}
-              </div>
+              <AnimatePresence initial={false}>
+                {catsOpen && (
+                  <motion.div key="cats" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={SPRING} className="overflow-hidden">
+                    <div className="flex flex-wrap gap-2 pt-2" role="group" aria-label="Categories">
+                      {cats.map((c) => {
+                        const on = !catsOff.includes(c.id)
+                        return <FilterChip key={c.id} on={on} label={c.name} color={catColor(c)} onClick={() => set({ catsOff: on ? [...catsOff, c.id] : catsOff.filter((id) => id !== c.id) })} />
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           )}
         </Panel>
