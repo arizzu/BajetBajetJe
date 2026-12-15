@@ -17,7 +17,7 @@ import { PageHeader, Panel, SPRING } from '@/components/ui'
 import { isoDate, money, MYR_FORMAT, prettyDate, prettyTime } from '@/lib/format'
 import { applyFilter, buildItems, groupByDay, totalsOf, type DateMode, type HistoryFilter, type HistoryItem, type ItemKind } from '@/lib/history'
 import { useStore } from '@/lib/store'
-import type { Transaction } from '@/lib/budget'
+import { catColor, type Transaction } from '@/lib/budget'
 
 const PAGE = 10
 
@@ -51,7 +51,7 @@ function describe(f: HistoryFilter) {
 export function HistoryPage() {
   const { data, removeTransaction, removeAsbEntry, hiddenIds } = useStore()
   // Filter and how many are shown are kept when you visit another page and come back (until a refresh).
-  const [filter, setFilter] = useKept<HistoryFilter>('history.filter', { mode: 'all', from: null, to: null, wholeDay: true, timeFrom: '00:00', timeTo: '23:59', kinds: ['expense', 'saving', 'income', 'asb'] })
+  const [filter, setFilter] = useKept<HistoryFilter>('history.filter', { mode: 'all', from: null, to: null, wholeDay: true, timeFrom: '00:00', timeTo: '23:59', kinds: ['expense', 'saving', 'income', 'asb'], catsOff: [] })
   const [shown, setShown] = useKept('history.shown', PAGE)
   const [addDialog] = useState(() => createDialogController())
   const [editDialog] = useState(() => createDialogController())
@@ -65,6 +65,9 @@ export function HistoryPage() {
     if (filter !== firstFilter.current) setShown(PAGE)
   }, [filter, setShown])
 
+  const catsOff = filter.catsOff ?? []
+  // Categories of the kinds switched on, in your own order.
+  const cats = data.categories.filter((c) => filter.kinds.includes(c.kind))
   const all = useMemo(() => buildItems(data.transactions, data.categories, data.asbLedger, hiddenIds), [data.transactions, data.categories, data.asbLedger, hiddenIds])
   const marked = useMemo(() => new Set(all.map((i) => i.date)), [all])
   const matches = useMemo(() => applyFilter(all, filter), [all, filter])
@@ -154,24 +157,31 @@ export function HistoryPage() {
           <div className="mt-4 flex flex-wrap gap-2 border-t border-white/8 pt-4" role="group" aria-label="Show">
             {KINDS.map(({ kind, label, color }) => {
               const on = filter.kinds.includes(kind)
-              return (
-                <motion.button
-                  key={kind}
-                  type="button"
-                  aria-pressed={on}
-                  whileTap={{ scale: 0.92 }}
-                  initial={false}
-                  animate={{ backgroundColor: on ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.04)', opacity: on ? 1 : 0.55 }}
-                  transition={SPRING}
-                  onClick={() => set({ kinds: on ? filter.kinds.filter((k) => k !== kind) : [...filter.kinds, kind] })}
-                  className="flex h-9 cursor-pointer items-center gap-2 rounded-full px-3.5 text-[14px] font-medium"
-                >
-                  <span className="size-2 rounded-full" style={{ background: color }} />
-                  {label}
-                </motion.button>
-              )
+              return <FilterChip key={kind} on={on} label={label} color={color} onClick={() => set({ kinds: on ? filter.kinds.filter((k) => k !== kind) : [...filter.kinds, kind] })} />
             })}
           </div>
+
+          {/* Each category of the kinds shown */}
+          {cats.length > 0 && (
+            <div className="mt-4 border-t border-white/8 pt-4">
+              <div className="mb-2 flex h-6 items-center justify-between px-1">
+                <span className="text-xs font-medium text-ios-label2">Categories</span>
+                <AnimatePresence initial={false}>
+                  {catsOff.some((id) => cats.some((c) => c.id === id)) && (
+                    <motion.button key="all" type="button" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={SPRING} onClick={() => set({ catsOff: [] })} className="cursor-pointer text-xs font-medium text-ios-blue">
+                      Show all
+                    </motion.button>
+                  )}
+                </AnimatePresence>
+              </div>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Categories">
+                {cats.map((c) => {
+                  const on = !catsOff.includes(c.id)
+                  return <FilterChip key={c.id} on={on} label={c.name} color={catColor(c)} onClick={() => set({ catsOff: on ? [...catsOff, c.id] : catsOff.filter((id) => id !== c.id) })} />
+                })}
+              </div>
+            </div>
+          )}
         </Panel>
 
         {/* ── Results ── */}
@@ -308,5 +318,23 @@ function Stat({ label, value, className = '' }: { label: string; value: number; 
         <NumberFlow value={value} format={MYR_FORMAT} locales="en-MY" />
       </p>
     </div>
+  )
+}
+
+function FilterChip({ on, label, color, onClick }: { on: boolean; label: string; color: string; onClick: () => void }) {
+  return (
+    <motion.button
+      type="button"
+      aria-pressed={on}
+      whileTap={{ scale: 0.92 }}
+      initial={false}
+      animate={{ backgroundColor: on ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.04)', opacity: on ? 1 : 0.55 }}
+      transition={SPRING}
+      onClick={onClick}
+      className="flex h-9 cursor-pointer items-center gap-2 rounded-full px-3.5 text-[14px] font-medium"
+    >
+      <span className="size-2 rounded-full" style={{ background: color }} />
+      {label}
+    </motion.button>
   )
 }

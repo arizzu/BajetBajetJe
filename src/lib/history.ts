@@ -12,6 +12,8 @@ export interface HistoryItem {
   id: string
   source: 'transaction' | 'asb'
   kind: ItemKind
+  /** The transaction's category; null for ASB entries. */
+  categoryId: string | null
   date: string
   /** HH:mm, or null for ASB entries (they carry a date only). */
   time: string | null
@@ -35,6 +37,7 @@ export function buildItems(transactions: Transaction[], categories: Category[], 
       id: t.id,
       source: 'transaction',
       kind: c?.kind ?? 'expense',
+      categoryId: t.categoryId,
       date: t.date,
       time: t.time,
       title: t.note || c?.name || 'Unknown category',
@@ -50,6 +53,7 @@ export function buildItems(transactions: Transaction[], categories: Category[], 
       id: e.id,
       source: 'asb',
       kind: 'asb',
+      categoryId: null,
       date: e.date,
       time: null,
       title: e.note || ASB_LABEL[e.type],
@@ -77,6 +81,8 @@ export interface HistoryFilter {
   timeFrom: string
   timeTo: string
   kinds: ItemKind[]
+  /** Categories switched off (so a category added later shows by default). */
+  catsOff: string[]
 }
 
 export function applyFilter(items: HistoryItem[], f: HistoryFilter): HistoryItem[] {
@@ -92,6 +98,7 @@ export function applyFilter(items: HistoryItem[], f: HistoryFilter): HistoryItem
   const overnight = f.timeFrom > f.timeTo
   return items.filter((it) => {
     if (!f.kinds.includes(it.kind)) return false
+    if (it.categoryId && f.catsOff?.includes(it.categoryId)) return false
     if (start && (it.date < start || it.date > end!)) return false
     if (!f.wholeDay && f.mode !== 'all') {
       if (!it.time) return false // date-only entries have no time to match
